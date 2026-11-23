@@ -15,10 +15,12 @@
  */
 
 #include <catch.hpp>
+#include <numeric>
 #include <runtime/local/datagen/GenGivenVals.h>
 #include <runtime/local/datastructures/DataObjectFactory.h>
 #include <runtime/local/kernels/AnalyzeData.h>
 #include <tags.h>
+#include <vector>
 
 using property_acquisition::BoundsAccumulator;
 using property_acquisition::DistinctAccumulator;
@@ -319,4 +321,103 @@ TEST_CASE("analyzeData accumulator multiplicity", TAG_KERNELS) {
     CHECK(lower == 0.0);
     CHECK(upper == 2.0);
     CHECK(distinct.finalize() == 2);
+}
+
+using property_acquisition::ApproxDistinctAccumulator;
+
+TEMPLATE_PRODUCT_TEST_CASE("analyzeData distinct mode transitions", TAG_KERNELS, (DenseMatrix, CSRMatrix),
+                           (double, int64_t)) {
+    auto *matrix = genGivenVals<TestType>(2, {0, 0, 1, 2, 3, 4});
+    CHECK_FALSE(matrix->numDistinctEstimate.has_value());
+    acquire<DistinctAccumulator>(matrix);
+    CHECK(matrix->numDistinct == 5);
+    acquire<ApproxDistinctAccumulator>(matrix);
+    CHECK(matrix->numDistinct == -1);
+    CHECK(matrix->numDistinctEstimate == 5);
+    acquire<BoundsAccumulator, NonzeroAccumulator>(matrix);
+    CHECK(matrix->numDistinctEstimate == 5);
+    CHECK(matrix->numDistinct == -1);
+    acquire<DistinctAccumulator>(matrix);
+    CHECK(matrix->numDistinct == 5);
+    CHECK_FALSE(matrix->numDistinctEstimate.has_value());
+    DataObjectFactory::destroy(matrix);
+}
+
+TEMPLATE_TEST_CASE("analyzeData approximate distinct sketch", TAG_KERNELS, DenseMatrix<double>, CSRMatrix<double>) {
+    using DT = TestType;
+    std::vector<double> values(128);
+    std::iota(values.begin(), values.end(), 1.0);
+    KMVSketch<double> sketch(ApproxDistinctAccumulator<double>::sketchSize,
+                             ApproxDistinctAccumulator<double>::hashSeed);
+    for (double value : values)
+        sketch.insert(value);
+    auto *matrix = genGivenVals<DT>(1, values);
+    acquire<ApproxDistinctAccumulator>(matrix);
+    REQUIRE(matrix->numDistinctEstimate.has_value());
+    CHECK(std::isfinite(*matrix->numDistinctEstimate));
+    CHECK(*matrix->numDistinctEstimate == sketch.estimate());
+    acquire<ApproxDistinctAccumulator>(matrix);
+    CHECK(*matrix->numDistinctEstimate == sketch.estimate());
+    acquire<DistinctAccumulator>(matrix);
+    CHECK(matrix->numDistinct == 128);
+    CHECK_FALSE(matrix->numDistinctEstimate.has_value());
+    DataObjectFactory::destroy(matrix);
+}
+
+TEMPLATE_TEST_CASE("analyzeData distinct modes zero and NaN semantics", TAG_KERNELS, DenseMatrix<double>,
+                   CSRMatrix<double>) {
+    using DT = TestType;
+    SECTION("empty and all-zero inputs") {
+        for (size_t count : {size_t(0), size_t(4)}) {
+            auto *matrix = genGivenVals<DT>(1, std::vector<double>(count, 0));
+            acquire<ApproxDistinctAccumulator>(matrix);
+            CHECK(matrix->numDistinct == (count ? -1 : 0));
+            CHECK(matrix->numDistinctEstimate == (count ? 1 : 0));
+            acquire<DistinctAccumulator>(matrix);
+            CHECK(matrix->numDistinct == (count ? 1 : 0));
+            CHECK_FALSE(matrix->numDistinctEstimate.has_value());
+            DataObjectFactory::destroy(matrix);
+        }
+    }
+    SECTION("signed zero, infinity, NaN, and recovery") {
+        auto *matrix = genGivenVals<DT>(1, {0.0, -0.0, -INFINITY, INFINITY}, 4);
+        acquire<ApproxDistinctAccumulator>(matrix);
+        CHECK(matrix->numDistinctEstimate == 3);
+        acquire<DistinctAccumulator>(matrix);
+        CHECK(matrix->numDistinct == 3);
+        matrix->set(0, 0, NAN);
+        acquire<ApproxDistinctAccumulator>(matrix);
+        CHECK(matrix->numDistinct == -1);
+        CHECK_FALSE(matrix->numDistinctEstimate.has_value());
+        acquire<DistinctAccumulator>(matrix);
+        CHECK(matrix->numDistinct == -1);
+        matrix->set(0, 0, 2);
+        acquire<ApproxDistinctAccumulator>(matrix);
+        CHECK(matrix->numDistinctEstimate == 4);
+        acquire<DistinctAccumulator>(matrix);
+        CHECK(matrix->numDistinct == 4);
+        DataObjectFactory::destroy(matrix);
+    }
+}
+
+TEMPLATE_TEST_CASE("analyzeData distinct modes views", TAG_KERNELS, DenseMatrix<double>, CSRMatrix<double>) {
+    using DT = TestType;
+    DT *matrix;
+    DT *view;
+    if constexpr (std::is_same_v<DT, DenseMatrix<double>>) {
+        matrix = genGivenVals<DT>(2, {99, 0, 2, 99, 99, 2, 0, 99});
+        view = DataObjectFactory::create<DT>(matrix, 0, 2, 1, 3);
+    } else {
+        matrix = genGivenVals<DT>(3, {99, 99, 0, 2, 2, 0});
+        view = DataObjectFactory::create<DT>(matrix, 1, 3);
+        // Make a stored zero in addition to the implicit zeros.
+        view->getValues(0)[0] = 0;
+    }
+    acquire<ApproxDistinctAccumulator>(view);
+    CHECK(view->numDistinctEstimate == 2);
+    CHECK(view->numDistinct == -1);
+    acquire<DistinctAccumulator>(view);
+    CHECK(view->numDistinct == 2);
+    CHECK_FALSE(view->numDistinctEstimate.has_value());
+    DataObjectFactory::destroy(view, matrix);
 }

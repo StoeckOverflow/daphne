@@ -21,6 +21,8 @@
 #include <runtime/local/datastructures/Column.h>
 #include <runtime/local/datastructures/DenseMatrix.h>
 
+#include <util/KMVSketch.h>
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -102,7 +104,33 @@ template <typename VT> struct DistinctAccumulator : AccumulatorBase<DistinctAccu
             throw std::overflow_error("analyzeData: distinct count overflows ssize_t");
     }
     ssize_t finalize() const { return hasNaN ? -1 : static_cast<ssize_t>(values.size()); }
-    template <class DT> void writeResult(DT *arg, size_t) const { arg->numDistinct = finalize(); }
+    template <class DT> void writeResult(DT *arg, size_t) const {
+        arg->numDistinct = finalize();
+        arg->numDistinctEstimate.reset();
+    }
+};
+
+// Select one distinct-count accumulator per acquisition.
+// Approximation affects distinct count only. Other accumulators retain their contracts.
+template <typename VT> struct ApproxDistinctAccumulator : AccumulatorBase<ApproxDistinctAccumulator<VT>, VT> {
+    static constexpr size_t sketchSize = 64;
+    static constexpr int64_t hashSeed = 1234567890;
+    KMVSketch<VT> sketch{sketchSize, hashSeed};
+    bool hasNaN = false;
+
+    void updateValue(VT value, size_t) {
+        if constexpr (std::is_floating_point_v<VT>) {
+            if (std::isnan(value)) {
+                hasNaN = true;
+                return;
+            }
+        }
+        sketch.insert(value);
+    }
+    template <class DT> void writeResult(DT *arg, size_t size) const {
+        arg->numDistinct = size == 0 ? 0 : -1;
+        arg->numDistinctEstimate = hasNaN ? std::nullopt : std::optional<double>(sketch.estimate());
+    }
 };
 
 template <class... Accumulators> class AccumulatorSet {
