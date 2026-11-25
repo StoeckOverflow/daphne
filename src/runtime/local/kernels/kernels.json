@@ -7888,11 +7888,11 @@
                 },
                 {
                     "type": "bool",
-                    "name": "analyzeMinMax"
+                    "name": "analyzeBounds"
                 },
                 {
                     "type": "bool",
-                    "name": "analyzeDistinct"
+                    "name": "analyzeNumDistinct"
                 }
             ]
         },

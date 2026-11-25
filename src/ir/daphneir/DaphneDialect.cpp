@@ -536,7 +536,7 @@ std::optional<double> MatrixType::getUpperBound() const { return getImpl()->uppe
     if (!supported)
         return emitOpError("requires a numeric matrix or column (f32, f64, si/ui8, si/ui32, si/ui64)");
     if (isa<ColumnType>(type))
-        for (Value request : {getAnalyzeSparsity(), getAnalyzeSymmetric(), getAnalyzeDistinct()}) {
+        for (Value request : {getAnalyzeSparsity(), getAnalyzeSymmetric(), getAnalyzeNumDistinct()}) {
             auto [constant, enabled] = CompilerUtils::isConstant<bool>(request);
             if (!constant || enabled)
                 return emitOpError("columns support bounds acquisition only");

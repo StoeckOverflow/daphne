@@ -23,8 +23,8 @@
 #include <vector>
 
 using property_acquisition::BoundsAccumulator;
-using property_acquisition::DistinctAccumulator;
-using property_acquisition::NonzeroAccumulator;
+using property_acquisition::NumDistinctAccumulator;
+using property_acquisition::SparsityAccumulator;
 
 namespace {
 template <template <typename> class... Accumulators, class DT> void acquire(const DT *arg) {
@@ -38,13 +38,13 @@ TEMPLATE_PRODUCT_TEST_CASE("analyzeData observations and reacquisition", TAG_KER
     using DT = TestType;
     auto *matrix = genGivenVals<DT>(2, {0, 0, 2, 2, 0, 3}, 6);
     matrix->symmetric = BoolOrUnknown::True;
-    acquire<NonzeroAccumulator, BoundsAccumulator, DistinctAccumulator>(matrix);
+    acquire<SparsityAccumulator, BoundsAccumulator, NumDistinctAccumulator>(matrix);
     CHECK(matrix->sparsity == 0.5);
     CHECK(matrix->lowerBound == 0);
     CHECK(matrix->upperBound == 3);
     CHECK(matrix->numDistinct == 3);
     matrix->set(0, 0, 4);
-    acquire<NonzeroAccumulator, BoundsAccumulator, DistinctAccumulator>(matrix);
+    acquire<SparsityAccumulator, BoundsAccumulator, NumDistinctAccumulator>(matrix);
     CHECK(matrix->sparsity == Approx(4.0 / 6.0));
     CHECK(matrix->lowerBound == 0);
     CHECK(matrix->upperBound == 4);
@@ -58,24 +58,24 @@ TEMPLATE_PRODUCT_TEST_CASE("analyzeData floating values and NaN recovery", TAG_K
                            (float, double)) {
     using DT = TestType;
     auto *matrix = genGivenVals<DT>(2, {0.0, -0.0, -INFINITY, INFINITY}, 4);
-    acquire<NonzeroAccumulator, BoundsAccumulator, DistinctAccumulator>(matrix);
+    acquire<SparsityAccumulator, BoundsAccumulator, NumDistinctAccumulator>(matrix);
     CHECK(matrix->sparsity == 0.5);
     CHECK(matrix->numDistinct == 3);
     CHECK(matrix->lowerBound == -INFINITY);
     CHECK(matrix->upperBound == INFINITY);
     matrix->set(0, 0, std::numeric_limits<typename DT::VT>::quiet_NaN());
-    acquire<NonzeroAccumulator>(matrix);
+    acquire<SparsityAccumulator>(matrix);
     CHECK(matrix->sparsity == 0.75);
     CHECK(matrix->numDistinct == 3);
     CHECK(matrix->lowerBound == -INFINITY);
     CHECK(matrix->upperBound == INFINITY);
-    acquire<NonzeroAccumulator, BoundsAccumulator, DistinctAccumulator>(matrix);
+    acquire<SparsityAccumulator, BoundsAccumulator, NumDistinctAccumulator>(matrix);
     CHECK(matrix->sparsity == 0.75);
     CHECK(matrix->numDistinct == -1);
     CHECK_FALSE(matrix->lowerBound.has_value());
     CHECK_FALSE(matrix->upperBound.has_value());
     matrix->set(0, 0, 2);
-    acquire<NonzeroAccumulator, BoundsAccumulator, DistinctAccumulator>(matrix);
+    acquire<SparsityAccumulator, BoundsAccumulator, NumDistinctAccumulator>(matrix);
     CHECK(matrix->sparsity == 0.75);
     CHECK(matrix->numDistinct == 4);
     CHECK(matrix->lowerBound == -INFINITY);
@@ -88,13 +88,13 @@ TEST_CASE("analyzeData views", TAG_KERNELS) {
         using DT = DenseMatrix<double>;
         auto *matrix = genGivenVals<DT>(2, {99, 0, 2, 99, 99, 2, 0, 99});
         auto *view = DataObjectFactory::create<DT>(matrix, 0, 2, 1, 3);
-        acquire<NonzeroAccumulator, BoundsAccumulator, DistinctAccumulator>(view);
+        acquire<SparsityAccumulator, BoundsAccumulator, NumDistinctAccumulator>(view);
         CHECK(view->sparsity == 0.5);
         CHECK(view->lowerBound == 0);
         CHECK(view->upperBound == 2);
         CHECK(view->numDistinct == 2);
         matrix->set(0, 1, 5);
-        acquire<BoundsAccumulator, DistinctAccumulator>(view);
+        acquire<BoundsAccumulator, NumDistinctAccumulator>(view);
         CHECK(view->lowerBound == 0);
         CHECK(view->upperBound == 5);
         CHECK(view->numDistinct == 3);
@@ -105,7 +105,7 @@ TEST_CASE("analyzeData views", TAG_KERNELS) {
         using DT = CSRMatrix<double>;
         auto *matrix = genGivenVals<DT>(3, {0, 0, 9, 0, 2, 0, 3, 0, 0});
         auto *view = DataObjectFactory::create<DT>(matrix, 1, 3);
-        acquire<NonzeroAccumulator, BoundsAccumulator, DistinctAccumulator>(view);
+        acquire<SparsityAccumulator, BoundsAccumulator, NumDistinctAccumulator>(view);
         CHECK(view->sparsity == Approx(1.0 / 3.0));
         CHECK(view->lowerBound == 0);
         CHECK(view->upperBound == 3);
@@ -125,7 +125,7 @@ TEMPLATE_TEST_CASE("analyzeData empty matrices", TAG_KERNELS, DenseMatrix<double
             empty = DataObjectFactory::create<DT>(shape.first, shape.second, false);
         empty->lowerBound = -1;
         empty->upperBound = 1;
-        acquire<NonzeroAccumulator, BoundsAccumulator, DistinctAccumulator>(empty);
+        acquire<SparsityAccumulator, BoundsAccumulator, NumDistinctAccumulator>(empty);
         CHECK(empty->sparsity == 0);
         CHECK(empty->numDistinct == 0);
         CHECK_FALSE(empty->lowerBound.has_value());
@@ -193,7 +193,7 @@ TEMPLATE_TEST_CASE("analyzeData accumulator selection", TAG_KERNELS, DenseMatrix
     bool sparsity = false, bounds = false, distinct = false;
     SECTION("none") { acquire<>(matrix); }
     SECTION("nonzeros") {
-        acquire<NonzeroAccumulator>(matrix);
+        acquire<SparsityAccumulator>(matrix);
         sparsity = true;
     }
     SECTION("bounds") {
@@ -201,23 +201,23 @@ TEMPLATE_TEST_CASE("analyzeData accumulator selection", TAG_KERNELS, DenseMatrix
         bounds = true;
     }
     SECTION("distinct") {
-        acquire<DistinctAccumulator>(matrix);
+        acquire<NumDistinctAccumulator>(matrix);
         distinct = true;
     }
     SECTION("nonzeros and bounds") {
-        acquire<NonzeroAccumulator, BoundsAccumulator>(matrix);
+        acquire<SparsityAccumulator, BoundsAccumulator>(matrix);
         sparsity = bounds = true;
     }
     SECTION("nonzeros and distinct") {
-        acquire<NonzeroAccumulator, DistinctAccumulator>(matrix);
+        acquire<SparsityAccumulator, NumDistinctAccumulator>(matrix);
         sparsity = distinct = true;
     }
     SECTION("bounds and distinct") {
-        acquire<BoundsAccumulator, DistinctAccumulator>(matrix);
+        acquire<BoundsAccumulator, NumDistinctAccumulator>(matrix);
         bounds = distinct = true;
     }
     SECTION("all") {
-        acquire<NonzeroAccumulator, BoundsAccumulator, DistinctAccumulator>(matrix);
+        acquire<SparsityAccumulator, BoundsAccumulator, NumDistinctAccumulator>(matrix);
         sparsity = bounds = distinct = true;
     }
     CHECK(matrix->sparsity == (sparsity ? 0.5 : -1));
@@ -233,7 +233,7 @@ TEST_CASE("analyzeData CSR zero handling", TAG_KERNELS) {
     SECTION("implicit zeros extend positive and negative bounds") {
         for (double sign : {-1.0, 1.0}) {
             auto *matrix = genGivenVals<DT>(1, {2 * sign, 0, 3 * sign});
-            acquire<NonzeroAccumulator, BoundsAccumulator, DistinctAccumulator>(matrix);
+            acquire<SparsityAccumulator, BoundsAccumulator, NumDistinctAccumulator>(matrix);
             CHECK(matrix->sparsity == Approx(2.0 / 3.0));
             CHECK(matrix->lowerBound == (sign < 0 ? -3 : 0));
             CHECK(matrix->upperBound == (sign < 0 ? 0 : 3));
@@ -245,7 +245,7 @@ TEST_CASE("analyzeData CSR zero handling", TAG_KERNELS) {
         for (bool implicit : {false, true}) {
             auto *matrix = genGivenVals<DT>(1, {1.0, implicit ? 0.0 : 2.0, 3.0});
             matrix->getValues(0)[0] = 0;
-            acquire<NonzeroAccumulator, BoundsAccumulator, DistinctAccumulator>(matrix);
+            acquire<SparsityAccumulator, BoundsAccumulator, NumDistinctAccumulator>(matrix);
             CHECK(matrix->sparsity == Approx((implicit ? 1.0 : 2.0) / 3.0));
             CHECK(matrix->lowerBound == 0);
             CHECK(matrix->upperBound == 3);
@@ -255,7 +255,7 @@ TEST_CASE("analyzeData CSR zero handling", TAG_KERNELS) {
     }
     SECTION("nonempty all-zero matrix") {
         auto *matrix = genGivenVals<DT>(2, {0, 0, 0, 0});
-        acquire<NonzeroAccumulator, BoundsAccumulator, DistinctAccumulator>(matrix);
+        acquire<SparsityAccumulator, BoundsAccumulator, NumDistinctAccumulator>(matrix);
         CHECK(matrix->sparsity == 0);
         CHECK(matrix->lowerBound == 0);
         CHECK(matrix->upperBound == 0);
@@ -264,7 +264,7 @@ TEST_CASE("analyzeData CSR zero handling", TAG_KERNELS) {
     }
     SECTION("fully stored matrix must not add zero") {
         auto *matrix = genGivenVals<DT>(2, {2, 3, 2, 3});
-        acquire<NonzeroAccumulator, BoundsAccumulator, DistinctAccumulator>(matrix);
+        acquire<SparsityAccumulator, BoundsAccumulator, NumDistinctAccumulator>(matrix);
         CHECK(matrix->sparsity == 1);
         CHECK(matrix->lowerBound == 2);
         CHECK(matrix->upperBound == 3);
@@ -304,40 +304,40 @@ TEMPLATE_TEST_CASE("analyzeData integer endpoint conversion", TAG_KERNELS, int64
 }
 
 TEST_CASE("analyzeData accumulator multiplicity", TAG_KERNELS) {
-    property_acquisition::NonzeroAccumulator<double> nonzeros;
-    property_acquisition::BoundsAccumulator<double> bounds;
-    property_acquisition::DistinctAccumulator<double> distinct;
-    auto update = [&](double value, size_t count) {
-        nonzeros.update(value, count);
-        bounds.update(value, count);
-        distinct.update(value, count);
+    property_acquisition::SparsityAccumulator<double> sparsityAccumulator;
+    property_acquisition::BoundsAccumulator<double> boundsAccumulator;
+    property_acquisition::NumDistinctAccumulator<double> numDistinctAccumulator;
+    auto update = [&](double value, size_t multiplicity) {
+        sparsityAccumulator.update(value, multiplicity);
+        boundsAccumulator.update(value, multiplicity);
+        numDistinctAccumulator.update(value, multiplicity);
     };
     update(NAN, 0);
     update(2.0, 3);
     update(0.0, 5);
     update(-4.0, 0);
-    CHECK(nonzeros.finalize(8) == Approx(3.0 / 8.0));
-    const auto [lower, upper] = bounds.finalize();
-    CHECK(lower == 0.0);
-    CHECK(upper == 2.0);
-    CHECK(distinct.finalize() == 2);
+    CHECK(sparsityAccumulator.finalize(8) == Approx(3.0 / 8.0));
+    const auto [lowerBound, upperBound] = boundsAccumulator.finalize();
+    CHECK(lowerBound == 0.0);
+    CHECK(upperBound == 2.0);
+    CHECK(numDistinctAccumulator.finalize() == 2);
 }
 
-using property_acquisition::ApproxDistinctAccumulator;
+using property_acquisition::ApproxNumDistinctAccumulator;
 
 TEMPLATE_PRODUCT_TEST_CASE("analyzeData distinct mode transitions", TAG_KERNELS, (DenseMatrix, CSRMatrix),
                            (double, int64_t)) {
     auto *matrix = genGivenVals<TestType>(2, {0, 0, 1, 2, 3, 4});
     CHECK_FALSE(matrix->numDistinctEstimate.has_value());
-    acquire<DistinctAccumulator>(matrix);
+    acquire<NumDistinctAccumulator>(matrix);
     CHECK(matrix->numDistinct == 5);
-    acquire<ApproxDistinctAccumulator>(matrix);
+    acquire<ApproxNumDistinctAccumulator>(matrix);
     CHECK(matrix->numDistinct == -1);
     CHECK(matrix->numDistinctEstimate == 5);
-    acquire<BoundsAccumulator, NonzeroAccumulator>(matrix);
+    acquire<BoundsAccumulator, SparsityAccumulator>(matrix);
     CHECK(matrix->numDistinctEstimate == 5);
     CHECK(matrix->numDistinct == -1);
-    acquire<DistinctAccumulator>(matrix);
+    acquire<NumDistinctAccumulator>(matrix);
     CHECK(matrix->numDistinct == 5);
     CHECK_FALSE(matrix->numDistinctEstimate.has_value());
     DataObjectFactory::destroy(matrix);
@@ -347,18 +347,18 @@ TEMPLATE_TEST_CASE("analyzeData approximate distinct sketch", TAG_KERNELS, Dense
     using DT = TestType;
     std::vector<double> values(128);
     std::iota(values.begin(), values.end(), 1.0);
-    KMVSketch<double> sketch(ApproxDistinctAccumulator<double>::sketchSize,
-                             ApproxDistinctAccumulator<double>::hashSeed);
+    KMVSketch<double> sketch(ApproxNumDistinctAccumulator<double>::sketchSize,
+                             ApproxNumDistinctAccumulator<double>::hashSeed);
     for (double value : values)
         sketch.insert(value);
     auto *matrix = genGivenVals<DT>(1, values);
-    acquire<ApproxDistinctAccumulator>(matrix);
+    acquire<ApproxNumDistinctAccumulator>(matrix);
     REQUIRE(matrix->numDistinctEstimate.has_value());
     CHECK(std::isfinite(*matrix->numDistinctEstimate));
     CHECK(*matrix->numDistinctEstimate == sketch.estimate());
-    acquire<ApproxDistinctAccumulator>(matrix);
+    acquire<ApproxNumDistinctAccumulator>(matrix);
     CHECK(*matrix->numDistinctEstimate == sketch.estimate());
-    acquire<DistinctAccumulator>(matrix);
+    acquire<NumDistinctAccumulator>(matrix);
     CHECK(matrix->numDistinct == 128);
     CHECK_FALSE(matrix->numDistinctEstimate.has_value());
     DataObjectFactory::destroy(matrix);
@@ -370,10 +370,10 @@ TEMPLATE_TEST_CASE("analyzeData distinct modes zero and NaN semantics", TAG_KERN
     SECTION("empty and all-zero inputs") {
         for (size_t count : {size_t(0), size_t(4)}) {
             auto *matrix = genGivenVals<DT>(1, std::vector<double>(count, 0));
-            acquire<ApproxDistinctAccumulator>(matrix);
+            acquire<ApproxNumDistinctAccumulator>(matrix);
             CHECK(matrix->numDistinct == (count ? -1 : 0));
             CHECK(matrix->numDistinctEstimate == (count ? 1 : 0));
-            acquire<DistinctAccumulator>(matrix);
+            acquire<NumDistinctAccumulator>(matrix);
             CHECK(matrix->numDistinct == (count ? 1 : 0));
             CHECK_FALSE(matrix->numDistinctEstimate.has_value());
             DataObjectFactory::destroy(matrix);
@@ -381,20 +381,20 @@ TEMPLATE_TEST_CASE("analyzeData distinct modes zero and NaN semantics", TAG_KERN
     }
     SECTION("signed zero, infinity, NaN, and recovery") {
         auto *matrix = genGivenVals<DT>(1, {0.0, -0.0, -INFINITY, INFINITY}, 4);
-        acquire<ApproxDistinctAccumulator>(matrix);
+        acquire<ApproxNumDistinctAccumulator>(matrix);
         CHECK(matrix->numDistinctEstimate == 3);
-        acquire<DistinctAccumulator>(matrix);
+        acquire<NumDistinctAccumulator>(matrix);
         CHECK(matrix->numDistinct == 3);
         matrix->set(0, 0, NAN);
-        acquire<ApproxDistinctAccumulator>(matrix);
+        acquire<ApproxNumDistinctAccumulator>(matrix);
         CHECK(matrix->numDistinct == -1);
         CHECK_FALSE(matrix->numDistinctEstimate.has_value());
-        acquire<DistinctAccumulator>(matrix);
+        acquire<NumDistinctAccumulator>(matrix);
         CHECK(matrix->numDistinct == -1);
         matrix->set(0, 0, 2);
-        acquire<ApproxDistinctAccumulator>(matrix);
+        acquire<ApproxNumDistinctAccumulator>(matrix);
         CHECK(matrix->numDistinctEstimate == 4);
-        acquire<DistinctAccumulator>(matrix);
+        acquire<NumDistinctAccumulator>(matrix);
         CHECK(matrix->numDistinct == 4);
         DataObjectFactory::destroy(matrix);
     }
@@ -413,10 +413,10 @@ TEMPLATE_TEST_CASE("analyzeData distinct modes views", TAG_KERNELS, DenseMatrix<
         // Make a stored zero in addition to the implicit zeros.
         view->getValues(0)[0] = 0;
     }
-    acquire<ApproxDistinctAccumulator>(view);
+    acquire<ApproxNumDistinctAccumulator>(view);
     CHECK(view->numDistinctEstimate == 2);
     CHECK(view->numDistinct == -1);
-    acquire<DistinctAccumulator>(view);
+    acquire<NumDistinctAccumulator>(view);
     CHECK(view->numDistinct == 2);
     CHECK_FALSE(view->numDistinctEstimate.has_value());
     DataObjectFactory::destroy(view, matrix);
@@ -428,11 +428,11 @@ TEMPLATE_TEST_CASE("analyzeData request dispatch", TAG_KERNELS, DenseMatrix<doub
     DaphneContext context(config, KernelDispatchMapping::instance(), Statistics::instance(), PropertyLogger::instance(),
                           StringRefCounter::instance());
     SECTION("request combinations in default exact mode") {
-        const bool sparsity = GENERATE(false, true);
-        const bool symmetric = GENERATE(false, true);
-        const bool bounds = GENERATE(false, true);
-        const bool distinct = GENERATE(false, true);
-        CAPTURE(sparsity, symmetric, bounds, distinct);
+        const bool analyzeSparsity = GENERATE(false, true);
+        const bool analyzeSymmetric = GENERATE(false, true);
+        const bool analyzeBounds = GENERATE(false, true);
+        const bool analyzeNumDistinct = GENERATE(false, true);
+        CAPTURE(analyzeSparsity, analyzeSymmetric, analyzeBounds, analyzeNumDistinct);
         CHECK(config.acquisitionMode == AcquisitionMode::Exact);
         auto *matrix = genGivenVals<DT>(1, {0.0, -0.0, 2.0, 2.0});
         matrix->sparsity = -1;
@@ -441,14 +441,14 @@ TEMPLATE_TEST_CASE("analyzeData request dispatch", TAG_KERNELS, DenseMatrix<doub
         matrix->upperBound = 7;
         matrix->numDistinct = -1;
         matrix->numDistinctEstimate = 99;
-        analyzeData(matrix, sparsity, symmetric, bounds, distinct, &context);
-        CHECK(matrix->sparsity == (sparsity ? 0.5 : -1));
+        analyzeData(matrix, analyzeSparsity, analyzeSymmetric, analyzeBounds, analyzeNumDistinct, &context);
+        CHECK(matrix->sparsity == (analyzeSparsity ? 0.5 : -1));
         // The matrix is rectangular. Requesting symmetry must overwrite the sentinel.
-        CHECK(matrix->symmetric == (symmetric ? BoolOrUnknown::False : BoolOrUnknown::True));
-        CHECK(matrix->lowerBound == (bounds ? 0 : -7));
-        CHECK(matrix->upperBound == (bounds ? 2 : 7));
-        CHECK(matrix->numDistinct == (distinct ? 2 : -1));
-        CHECK(matrix->numDistinctEstimate == (distinct ? std::nullopt : std::optional<double>(99)));
+        CHECK(matrix->symmetric == (analyzeSymmetric ? BoolOrUnknown::False : BoolOrUnknown::True));
+        CHECK(matrix->lowerBound == (analyzeBounds ? 0 : -7));
+        CHECK(matrix->upperBound == (analyzeBounds ? 2 : 7));
+        CHECK(matrix->numDistinct == (analyzeNumDistinct ? 2 : -1));
+        CHECK(matrix->numDistinctEstimate == (analyzeNumDistinct ? std::nullopt : std::optional<double>(99)));
         DataObjectFactory::destroy(matrix);
     }
     SECTION("mode selection with complete bounds and density scans") {
@@ -460,7 +460,7 @@ TEMPLATE_TEST_CASE("analyzeData request dispatch", TAG_KERNELS, DenseMatrix<doub
         auto *matrix = genGivenVals<DT>(1, values);
         std::optional<double> estimate;
         if (mode == AcquisitionMode::Approx) {
-            acquire<ApproxDistinctAccumulator>(matrix);
+            acquire<ApproxNumDistinctAccumulator>(matrix);
             estimate = matrix->numDistinctEstimate;
             REQUIRE(estimate.has_value());
         }

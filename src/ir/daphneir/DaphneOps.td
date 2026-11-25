@@ -1782,8 +1782,8 @@ def Daphne_AnalyzeDataOp : Daphne_Op<"analyzeData", [MemoryEffects<[MemRead, Mem
     let arguments = (ins AnyTypeOf<[Matrix, Frame, Column]>:$arg,
         BoolScalar:$analyzeSparsity,
         BoolScalar:$analyzeSymmetric,
-        BoolScalar:$analyzeMinMax,
-        BoolScalar:$analyzeDistinct
+        BoolScalar:$analyzeBounds,
+        BoolScalar:$analyzeNumDistinct
     );
 
     let results = (outs); // no results

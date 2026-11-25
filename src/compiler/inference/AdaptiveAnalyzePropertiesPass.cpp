@@ -33,7 +33,7 @@ namespace mlir {
 using namespace mlir;
 
 namespace {
-enum RequestIndex { NonzeroCount, NumericalSymmetry, ValueBounds, DistinctCount, NumRequests };
+enum RequestIndex { Sparsity, Symmetric, Bounds, NumDistinct, NumRequests };
 using Requests = std::array<bool, NumRequests>;
 struct AdaptiveAnalyzePropertiesPass : impl::AdaptiveAnalyzePropertiesBase<AdaptiveAnalyzePropertiesPass> {
     AdaptiveAnalyzePropertiesPass() = default;
@@ -51,7 +51,7 @@ struct AdaptiveAnalyzePropertiesPass : impl::AdaptiveAnalyzePropertiesBase<Adapt
               element.isUnsignedInteger(64)))
             return false;
         if (isa<daphne::ColumnType>(type))
-            requests[NonzeroCount] = requests[NumericalSymmetry] = requests[DistinctCount] = false;
+            requests[Sparsity] = requests[Symmetric] = requests[NumDistinct] = false;
         return llvm::is_contained(requests, true);
     }
 
@@ -116,16 +116,16 @@ struct AdaptiveAnalyzePropertiesPass : impl::AdaptiveAnalyzePropertiesBase<Adapt
                     for (auto property : properties) {
                         switch (property) {
                         case daphne::DataPropertyKind::NonzeroCount:
-                            it->second[NonzeroCount] = true;
+                            it->second[Sparsity] = true;
                             break;
                         case daphne::DataPropertyKind::NumericalSymmetry:
-                            it->second[NumericalSymmetry] = true;
+                            it->second[Symmetric] = true;
                             break;
                         case daphne::DataPropertyKind::ValueBounds:
-                            it->second[ValueBounds] = true;
+                            it->second[Bounds] = true;
                             break;
                         case daphne::DataPropertyKind::DistinctCount:
-                            it->second[DistinctCount] = true;
+                            it->second[NumDistinct] = true;
                             break;
                         }
                     }
@@ -138,9 +138,8 @@ struct AdaptiveAnalyzePropertiesPass : impl::AdaptiveAnalyzePropertiesBase<Adapt
                     llvm::SmallVector<Value> flags;
                     for (bool request : requests)
                         flags.push_back(builder.create<daphne::ConstantOp>(op.getLoc(), request));
-                    builder.create<daphne::AnalyzeDataOp>(op.getLoc(), input, flags[NonzeroCount],
-                                                          flags[NumericalSymmetry], flags[ValueBounds],
-                                                          flags[DistinctCount]);
+                    builder.create<daphne::AnalyzeDataOp>(op.getLoc(), input, flags[Sparsity], flags[Symmetric],
+                                                          flags[Bounds], flags[NumDistinct]);
                 }
             }
 

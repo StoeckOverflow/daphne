@@ -37,31 +37,31 @@ namespace property_acquisition {
 
 template <class Derived, typename VT> class AccumulatorBase {
   public:
-    // count represents repeated occurrences, including implicit CSR zeros.
-    void update(VT value, size_t count = 1) {
-        if (count)
-            static_cast<Derived *>(this)->updateValue(value, count);
+    // multiplicity represents repeated occurrences, including implicit CSR zeros.
+    void update(VT value, size_t multiplicity = 1) {
+        if (multiplicity)
+            static_cast<Derived *>(this)->updateValue(value, multiplicity);
     }
 
-    template <class DT> void storeResult(DT *arg, size_t size) const {
-        static_cast<const Derived *>(this)->writeResult(arg, size);
+    template <class DT> void storeResult(DT *arg, size_t numElements) const {
+        static_cast<const Derived *>(this)->writeResult(arg, numElements);
     }
 };
 
-template <typename VT> struct NonzeroAccumulator : AccumulatorBase<NonzeroAccumulator<VT>, VT> {
-    size_t count = 0;
+template <typename VT> struct SparsityAccumulator : AccumulatorBase<SparsityAccumulator<VT>, VT> {
+    size_t numNonZeros = 0;
 
     void updateValue(VT value, size_t multiplicity) {
         if (value != VT(0))
-            count += multiplicity;
+            numNonZeros += multiplicity;
     }
-    double finalize(size_t size) const { return size ? double(count) / double(size) : 0.0; }
-    template <class DT> void writeResult(DT *arg, size_t size) const { arg->sparsity = finalize(size); }
+    double finalize(size_t numElements) const { return numElements ? double(numNonZeros) / double(numElements) : 0.0; }
+    template <class DT> void writeResult(DT *arg, size_t numElements) const { arg->sparsity = finalize(numElements); }
 };
 
 template <typename VT> struct BoundsAccumulator : AccumulatorBase<BoundsAccumulator<VT>, VT> {
     bool hasNaN = false;
-    std::optional<VT> lower, upper;
+    std::optional<VT> lowerBound, upperBound;
 
     void updateValue(VT value, size_t) {
         if constexpr (std::is_floating_point_v<VT>) {
@@ -70,25 +70,25 @@ template <typename VT> struct BoundsAccumulator : AccumulatorBase<BoundsAccumula
                 return;
             }
         }
-        lower = lower ? std::min(*lower, value) : value;
-        upper = upper ? std::max(*upper, value) : value;
+        lowerBound = lowerBound ? std::min(*lowerBound, value) : value;
+        upperBound = upperBound ? std::max(*upperBound, value) : value;
     }
 
     std::pair<std::optional<double>, std::optional<double>> finalize() const {
         if (hasNaN)
             return {};
         // TODO: Typed endpoints are needed to preserve full-range integer bounds.
-        return {lower ? std::optional<double>(static_cast<double>(*lower)) : std::nullopt,
-                upper ? std::optional<double>(static_cast<double>(*upper)) : std::nullopt};
+        return {lowerBound ? std::optional<double>(static_cast<double>(*lowerBound)) : std::nullopt,
+                upperBound ? std::optional<double>(static_cast<double>(*upperBound)) : std::nullopt};
     }
     template <class DT> void writeResult(DT *arg, size_t) const {
-        auto [lo, hi] = finalize();
-        arg->lowerBound = lo;
-        arg->upperBound = hi;
+        auto [lowerBoundResult, upperBoundResult] = finalize();
+        arg->lowerBound = lowerBoundResult;
+        arg->upperBound = upperBoundResult;
     }
 };
 
-template <typename VT> struct DistinctAccumulator : AccumulatorBase<DistinctAccumulator<VT>, VT> {
+template <typename VT> struct NumDistinctAccumulator : AccumulatorBase<NumDistinctAccumulator<VT>, VT> {
     bool hasNaN = false;
     std::unordered_set<VT> values;
 
@@ -112,7 +112,7 @@ template <typename VT> struct DistinctAccumulator : AccumulatorBase<DistinctAccu
 
 // Select one distinct-count accumulator per acquisition.
 // Approximation affects distinct count only. Other accumulators retain their contracts.
-template <typename VT> struct ApproxDistinctAccumulator : AccumulatorBase<ApproxDistinctAccumulator<VT>, VT> {
+template <typename VT> struct ApproxNumDistinctAccumulator : AccumulatorBase<ApproxNumDistinctAccumulator<VT>, VT> {
     static constexpr size_t sketchSize = 64;
     static constexpr int64_t hashSeed = 1234567890;
     KMVSketch<VT> sketch{sketchSize, hashSeed};
@@ -127,8 +127,8 @@ template <typename VT> struct ApproxDistinctAccumulator : AccumulatorBase<Approx
         }
         sketch.insert(value);
     }
-    template <class DT> void writeResult(DT *arg, size_t size) const {
-        arg->numDistinct = size == 0 ? 0 : -1;
+    template <class DT> void writeResult(DT *arg, size_t numElements) const {
+        arg->numDistinct = numElements == 0 ? 0 : -1;
         arg->numDistinctEstimate = hasNaN ? std::nullopt : std::optional<double>(sketch.estimate());
     }
 };
@@ -138,11 +138,11 @@ template <class... Accumulators> class AccumulatorSet {
 
   public:
     explicit AccumulatorSet(Accumulators... values) : accumulators(std::move(values)...) {}
-    template <typename VT> void update(VT value, size_t count = 1) {
-        std::apply([&](auto &...a) { (a.update(value, count), ...); }, accumulators);
+    template <typename VT> void update(VT value, size_t multiplicity = 1) {
+        std::apply([&](auto &...a) { (a.update(value, multiplicity), ...); }, accumulators);
     }
-    template <class DT> void storeResults(DT *arg, size_t size) const {
-        std::apply([&](const auto &...a) { (a.storeResult(arg, size), ...); }, accumulators);
+    template <class DT> void storeResults(DT *arg, size_t numElements) const {
+        std::apply([&](const auto &...a) { (a.storeResult(arg, numElements), ...); }, accumulators);
     }
 };
 
@@ -169,12 +169,12 @@ void analyzeData(const DT *arg, property_acquisition::AccumulatorSet<Accumulator
                   (std::is_integral_v<VT> && !std::is_same_v<VT, bool> &&
                    (sizeof(VT) == 1 || sizeof(VT) == 4 || sizeof(VT) == 8)));
     if constexpr (sizeof...(Accumulators) > 0) {
-        const size_t rows = arg->getNumRows(), cols = arg->getNumCols();
-        if (cols && rows > std::numeric_limits<size_t>::max() / cols)
+        const size_t numRows = arg->getNumRows(), numCols = arg->getNumCols();
+        if (numCols && numRows > std::numeric_limits<size_t>::max() / numCols)
             throw std::overflow_error("analyzeData: element count overflows size_t");
-        const size_t size = rows * cols;
-        AnalyzeData<DT>::apply(arg, state, size, ctx);
-        state.storeResults(const_cast<DT *>(arg), size);
+        const size_t numElements = numRows * numCols;
+        AnalyzeData<DT>::apply(arg, state, numElements, ctx);
+        state.storeResults(const_cast<DT *>(arg), numElements);
     }
 }
 
@@ -189,10 +189,10 @@ void analyzeData(const DT *arg, property_acquisition::AccumulatorSet<Accumulator
 template <typename VT> struct AnalyzeData<DenseMatrix<VT>> {
     template <class Accumulators>
     static void apply(const DenseMatrix<VT> *arg, Accumulators &state, size_t, DCTX(ctx)) {
-        for (size_t r = 0; r < arg->getNumRows(); ++r) {
-            const VT *values = arg->getNumCols() ? arg->getValues() + r * arg->getRowSkip() : nullptr;
-            for (size_t c = 0; c < arg->getNumCols(); ++c)
-                state.update(values[c]);
+        for (size_t rowIdx = 0; rowIdx < arg->getNumRows(); ++rowIdx) {
+            const VT *values = arg->getNumCols() ? arg->getValues() + rowIdx * arg->getRowSkip() : nullptr;
+            for (size_t colIdx = 0; colIdx < arg->getNumCols(); ++colIdx)
+                state.update(values[colIdx]);
         }
     }
 };
@@ -203,17 +203,17 @@ template <typename VT> struct AnalyzeData<DenseMatrix<VT>> {
 
 template <typename VT> struct AnalyzeData<CSRMatrix<VT>> {
     template <class Accumulators>
-    static void apply(const CSRMatrix<VT> *arg, Accumulators &state, size_t size, DCTX(ctx)) {
-        size_t stored = 0;
-        for (size_t r = 0; r < arg->getNumRows(); ++r) {
-            const size_t count = arg->getNumNonZeros(r);
-            const VT *values = arg->getValues(r);
-            for (size_t c = 0; c < count; ++c)
-                state.update(values[c]);
-            stored += count;
+    static void apply(const CSRMatrix<VT> *arg, Accumulators &state, size_t numElements, DCTX(ctx)) {
+        size_t numNonZeros = 0;
+        for (size_t rowIdx = 0; rowIdx < arg->getNumRows(); ++rowIdx) {
+            const size_t numNonZerosInRow = arg->getNumNonZeros(rowIdx);
+            const VT *values = arg->getValues(rowIdx);
+            for (size_t colIdx = 0; colIdx < numNonZerosInRow; ++colIdx)
+                state.update(values[colIdx]);
+            numNonZeros += numNonZerosInRow;
         }
-        if (stored < size)
-            state.update(VT(0), size - stored);
+        if (numNonZeros < numElements)
+            state.update(VT(0), numElements - numNonZeros);
     }
 };
 
@@ -224,7 +224,7 @@ template <typename VT> struct AnalyzeData<CSRMatrix<VT>> {
 template <typename VT> struct AnalyzeData<Column<VT>> {
     template <class Accumulators> static void apply(const Column<VT> *arg, Accumulators &state, size_t, DCTX(ctx)) {
         const VT *values = arg->getValues();
-        for (size_t r = 0; r < arg->getNumRows(); ++r)
-            state.update(values[r]);
+        for (size_t rowIdx = 0; rowIdx < arg->getNumRows(); ++rowIdx)
+            state.update(values[rowIdx]);
     }
 };

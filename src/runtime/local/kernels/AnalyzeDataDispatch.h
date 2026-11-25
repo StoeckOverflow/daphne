@@ -21,10 +21,11 @@
 
 // Kernel-catalog entry point: select a precompiled accumulator combination from runtime requests.
 template <class DT>
-void analyzeData(const DT *arg, bool sparsity, bool symmetric, bool bounds, bool distinct, DCTX(ctx)) {
+void analyzeData(const DT *arg, bool analyzeSparsity, bool analyzeSymmetric, bool analyzeBounds,
+                 bool analyzeNumDistinct, DCTX(ctx)) {
     using VT = typename DT::VT;
     using namespace property_acquisition;
-    if (!(sparsity || symmetric || bounds || distinct))
+    if (!(analyzeSparsity || analyzeSymmetric || analyzeBounds || analyzeNumDistinct))
         return;
     if (!ctx)
         throw std::invalid_argument("analyzeData: acquisition requires a DaphneContext");
@@ -37,36 +38,36 @@ void analyzeData(const DT *arg, bool sparsity, bool symmetric, bool bounds, bool
         analyzeData(arg, state, ctx);
     };
     if constexpr (std::is_same_v<DT, Column<VT>>) {
-        if (sparsity || symmetric || distinct)
+        if (analyzeSparsity || analyzeSymmetric || analyzeNumDistinct)
             throw std::invalid_argument("analyzeData: columns support bounds acquisition only");
         runAcquisition(BoundsAccumulator<VT>{});
     } else {
         static_assert(std::is_same_v<DT, DenseMatrix<VT>> || std::is_same_v<DT, CSRMatrix<VT>>);
-        auto selectDistinctAccumulator = [&](auto... accumulators) {
-            if (!distinct) {
+        auto selectNumDistinctAccumulator = [&](auto... accumulators) {
+            if (!analyzeNumDistinct) {
                 runAcquisition(std::move(accumulators)...);
                 return;
             }
             switch (mode) {
             case AcquisitionMode::Exact:
-                runAcquisition(std::move(accumulators)..., DistinctAccumulator<VT>{});
+                runAcquisition(std::move(accumulators)..., NumDistinctAccumulator<VT>{});
                 break;
             case AcquisitionMode::Approx:
-                runAcquisition(std::move(accumulators)..., ApproxDistinctAccumulator<VT>{});
+                runAcquisition(std::move(accumulators)..., ApproxNumDistinctAccumulator<VT>{});
                 break;
             }
         };
         auto selectBoundsAccumulator = [&](auto... accumulators) {
-            if (bounds)
-                selectDistinctAccumulator(std::move(accumulators)..., BoundsAccumulator<VT>{});
+            if (analyzeBounds)
+                selectNumDistinctAccumulator(std::move(accumulators)..., BoundsAccumulator<VT>{});
             else
-                selectDistinctAccumulator(std::move(accumulators)...);
+                selectNumDistinctAccumulator(std::move(accumulators)...);
         };
-        if (sparsity)
-            selectBoundsAccumulator(NonzeroAccumulator<VT>{});
+        if (analyzeSparsity)
+            selectBoundsAccumulator(SparsityAccumulator<VT>{});
         else
             selectBoundsAccumulator();
-        if (symmetric)
+        if (analyzeSymmetric)
             const_cast<DT *>(arg)->symmetric = isSymmetric(arg, ctx) ? BoolOrUnknown::True : BoolOrUnknown::False;
     }
 }
