@@ -65,9 +65,11 @@ template <typename VT, typename VTSel> struct FilterRow<DenseMatrix<VT>, DenseMa
         if (sel->getNumCols() != 1)
             throw std::runtime_error("sel must be a single-column matrix");
 
+        const VTSel *valuesSel = numRowsArg ? sel->getValues() : nullptr;
+        const size_t rowSkipSel = sel->isPartialBuffer() ? sel->getNumCols() : sel->getRowSkip();
         size_t numRowsRes = 0;
         for (size_t r = 0; r < numRowsArg; r++)
-            numRowsRes += sel->get(r, 0);
+            numRowsRes += valuesSel[r * rowSkipSel];
 
         if (res == nullptr)
             res = DataObjectFactory::create<DenseMatrix<VT>>(numRowsRes, numCols, false);
@@ -77,7 +79,7 @@ template <typename VT, typename VTSel> struct FilterRow<DenseMatrix<VT>, DenseMa
         const size_t rowSkipArg = arg->getRowSkip();
         const size_t rowSkipRes = res->getRowSkip();
         for (size_t r = 0; r < numRowsArg; r++) {
-            if (sel->get(r, 0)) {
+            if (valuesSel[r * rowSkipSel]) {
                 memcpy(valuesRes, valuesArg, numCols * sizeof(VT));
                 valuesRes += rowSkipRes;
             }

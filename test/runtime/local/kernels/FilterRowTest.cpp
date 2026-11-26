@@ -88,6 +88,12 @@ TEMPLATE_PRODUCT_TEST_CASE("FilterRow", TAG_KERNELS, (DenseMatrix, Matrix), (dou
                                       15,
                                   });
     }
+    SECTION("bit vector column view") {
+        auto matrix = genGivenVals<DTSel>(5, {9, 0, 9, 9, 1, 9, 9, 1, 9, 9, 0, 9, 9, 1, 9});
+        sel = DataObjectFactory::create<DTSel>(matrix, 0, 5, 1, 2);
+        DataObjectFactory::destroy(matrix);
+        exp = genGivenVals<DT>(3, {4, 5, 6, 7, 8, 9, 13, 14, 15});
+    }
     SECTION("bit vector full") {
         sel = genGivenVals<DTSel>(5, {1, 1, 1, 1, 1});
         exp = genGivenVals<DT>(5, {

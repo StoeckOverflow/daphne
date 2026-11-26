@@ -211,11 +211,14 @@ void analyzeData(const DT *arg, property_acquisition::AccumulatorSet<Accumulator
 template <typename VT> struct AnalyzeData<DenseMatrix<VT>> {
     template <class Accumulators>
     static void apply(const DenseMatrix<VT> *arg, Accumulators &state, size_t, DCTX(ctx)) {
-        for (size_t rowIdx = 0; rowIdx < arg->getNumRows(); ++rowIdx) {
-            const VT *values = arg->getNumCols() ? arg->getValues() + rowIdx * arg->getRowSkip() : nullptr;
-            for (size_t colIdx = 0; colIdx < arg->getNumCols(); ++colIdx)
-                state.update(values[colIdx]);
-        }
+        const size_t numRows = arg->getNumRows(), numCols = arg->getNumCols();
+        if (numRows == 0 || numCols == 0)
+            return;
+        const VT *values = arg->getValues();
+        const size_t rowSkip = arg->getRowSkip();
+        for (size_t rowIdx = 0; rowIdx < numRows; ++rowIdx)
+            for (size_t colIdx = 0; colIdx < numCols; ++colIdx)
+                state.update(values[rowIdx * rowSkip + colIdx]);
     }
 };
 

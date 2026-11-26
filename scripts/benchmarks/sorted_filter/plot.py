@@ -10,8 +10,8 @@ import numpy as np
 import pandas as pd
 
 LABELS = {
-    "numpy_normal": "NumPy\nnormal", "numpy_optimized": "NumPy\noptimized",
-    "pandas_normal": "Pandas\nnormal", "pandas_optimized": "Pandas\noptimized",
+    "numpy_normal": "NumPy\nnormal", "numpy_optimized": "NumPy\nknown sorted",
+    "pandas_normal": "Pandas\nnormal", "pandas_optimized": "Pandas\nknown sorted",
     "daphne_normal": "DAPHNE\nnormal", "daphne_adaptive": "DAPHNE\nadaptive",
 }
 EXECUTION = ["read_seconds", "order_seconds", "predicate_seconds", "filter_seconds"]
@@ -48,7 +48,7 @@ def main():
     ax.set_xticklabels([f"{label}\n(n={totals.loc[mode, 'count']})" for mode, label in LABELS.items()])
     ax.set(xlabel="", ylabel="Time (ms)", title=args.title, ylim=(0, None))
     ax.grid(axis="y", alpha=0.25)
-    ax.legend(["Sortedness acquisition", "Execution (read + order + predicate + filter)"],
+    ax.legend(["Property acquisition", "Execution (read + order + predicate + filter)"],
               loc="upper left", bbox_to_anchor=(0, -0.19), frameon=False)
     fig.text(0.08, 0.025,
              "Means with min–max whiskers, not confidence intervals. Includes reading, excludes compilation and writing.\n" +
