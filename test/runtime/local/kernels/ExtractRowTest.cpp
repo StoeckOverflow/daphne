@@ -245,3 +245,16 @@ TEMPLATE_TEST_CASE("ExtractRow - Frame boundary checking", TAG_KERNELS, int32_t,
     REQUIRE_THROWS_AS((extractRow<Frame, Frame, VTSel>(res, arg, selMatrix, nullptr)), std::out_of_range);
     DataObjectFactory::destroy(arg, selMatrix, res);
 }
+TEMPLATE_TEST_CASE("ExtractRow - dense column view", TAG_KERNELS, double, int64_t) {
+    using DT = DenseMatrix<TestType>;
+    using DTSel = DenseMatrix<int64_t>;
+    auto matrix = genGivenVals<DT>(4, {99, 1, 2, 99, 99, 3, 4, 99, 99, 5, 6, 99, 99, 7, 8, 99});
+    auto argMatrix = DataObjectFactory::create<DT>(matrix, 1, 4, 1, 3);
+    auto selMatrix = genGivenVals<DTSel>(3, {2, 0, 2});
+    auto expMatrix = genGivenVals<DT>(3, {7, 8, 3, 4, 7, 8});
+    DT *resMatrix = nullptr;
+
+    extractRow(resMatrix, argMatrix, selMatrix, nullptr);
+    CHECK(*resMatrix == *expMatrix);
+    DataObjectFactory::destroy(matrix, argMatrix, selMatrix, expMatrix, resMatrix);
+}

@@ -220,3 +220,77 @@ TEST_CASE("Order column sortedness", TAG_KERNELS) {
     CHECK(argMatrix->get(0, 0) == value);
     DataObjectFactory::destroy(argMatrix, resMatrix, expMatrix);
 }
+
+TEMPLATE_TEST_CASE("Order single integer column", TAG_KERNELS, int64_t, uint32_t) {
+    using DT = DenseMatrix<TestType>;
+    size_t colIdxs[] = {0};
+    bool ascending[] = {true};
+    DT *argMatrix = nullptr;
+    DT *resMatrix = nullptr;
+    DT *expMatrix = nullptr;
+    DT *matrix = nullptr;
+
+    SECTION("ascending with duplicates") {
+        argMatrix = genGivenVals<DT>(5, {4, 1, 3, 1, 2});
+        expMatrix = genGivenVals<DT>(5, {1, 1, 2, 3, 4});
+    }
+    SECTION("descending with duplicates") {
+        argMatrix = genGivenVals<DT>(5, {4, 1, 3, 1, 2});
+        expMatrix = genGivenVals<DT>(5, {4, 3, 2, 1, 1});
+        ascending[0] = false;
+    }
+    SECTION("empty") {
+        argMatrix = DataObjectFactory::create<DT>(0, 1, false);
+        expMatrix = DataObjectFactory::create<DT>(0, 1, false);
+    }
+    SECTION("singleton") {
+        argMatrix = genGivenVals<DT>(1, {4});
+        expMatrix = genGivenVals<DT>(1, {4});
+    }
+    SECTION("strided input") {
+        matrix = genGivenVals<DT>(3, {99, 3, 99, 1, 99, 2});
+        argMatrix = DataObjectFactory::create<DT>(matrix, 0, 3, 1, 2);
+        expMatrix = genGivenVals<DT>(3, {1, 2, 3});
+    }
+    SECTION("strided result") {
+        matrix = genGivenVals<DT>(3, {99, 0, 99, 0, 99, 0});
+        resMatrix = DataObjectFactory::create<DT>(matrix, 0, 3, 1, 2);
+        argMatrix = genGivenVals<DT>(3, {3, 1, 2});
+        expMatrix = genGivenVals<DT>(3, {1, 2, 3});
+    }
+
+    order(resMatrix, argMatrix, colIdxs, 1, ascending, 1, false, nullptr);
+    CHECK(*resMatrix == *expMatrix);
+    CHECK(resMatrix != argMatrix);
+    if (argMatrix->getNumRows()) {
+        const auto value = argMatrix->get(0, 0);
+        resMatrix->set(0, 0, 100);
+        CHECK(argMatrix->get(0, 0) == value);
+    }
+    if (matrix) {
+        CHECK(matrix->get(0, 0) == 99);
+        DataObjectFactory::destroy(matrix);
+    }
+    DataObjectFactory::destroy(argMatrix, resMatrix, expMatrix);
+}
+
+TEST_CASE("Order integer column indices and groups", TAG_KERNELS) {
+    using DT = DenseMatrix<int64_t>;
+    using DTIdx = DenseMatrix<size_t>;
+    auto argMatrix = genGivenVals<DT>(5, {4, 1, 3, 1, 2});
+    auto expMatrix = genGivenVals<DT>(5, {1, 1, 2, 3, 4});
+    auto expIdxs = genGivenVals<DTIdx>(5, {1, 3, 4, 2, 0});
+    DT *resMatrix = nullptr;
+    DTIdx *resIdxs = nullptr;
+    size_t colIdxs[] = {0};
+    bool ascending[] = {true};
+    std::vector<std::pair<size_t, size_t>> groups;
+
+    order(resIdxs, argMatrix, colIdxs, 1, ascending, 1, true, nullptr);
+    Order<DT, DT>::apply(resMatrix, argMatrix, colIdxs, 1, ascending, 1, false, nullptr, &groups);
+    CHECK(*resIdxs == *expIdxs);
+    CHECK(*resMatrix == *expMatrix);
+    REQUIRE(groups.size() == 1);
+    CHECK(groups[0] == std::make_pair(size_t(0), size_t(2)));
+    DataObjectFactory::destroy(argMatrix, expMatrix, expIdxs, resMatrix, resIdxs);
+}

@@ -67,14 +67,19 @@ void columnIDSort(DenseMatrix<VTIdx> *&idx, const DenseMatrix<VT> *arg, size_t c
     VTIdx *indices = idx->getValues();
     const VT *values = arg->getValues();
     const size_t rowSkip = arg->getRowSkip();
-    auto compare = ascending ? std::function{[&values, rowSkip, colIdx](VTIdx i, VTIdx j) {
-        return values[i * rowSkip + colIdx] < values[j * rowSkip + colIdx];
-    }}
-                             : std::function{[&values, rowSkip, colIdx](VTIdx i, VTIdx j) {
-                                   return values[i * rowSkip + colIdx] > values[j * rowSkip + colIdx];
-                               }};
-    for (const auto &group : groups)
-        std::stable_sort(indices + group.first, indices + group.second, compare);
+    if (ascending) {
+        auto compare = [values, rowSkip, colIdx](VTIdx i, VTIdx j) {
+            return values[i * rowSkip + colIdx] < values[j * rowSkip + colIdx];
+        };
+        for (const auto &group : groups)
+            std::stable_sort(indices + group.first, indices + group.second, compare);
+    } else {
+        auto compare = [values, rowSkip, colIdx](VTIdx i, VTIdx j) {
+            return values[i * rowSkip + colIdx] > values[j * rowSkip + colIdx];
+        };
+        for (const auto &group : groups)
+            std::stable_sort(indices + group.first, indices + group.second, compare);
+    }
 }
 
 // function overload for generic Matrix type
@@ -300,6 +305,34 @@ template <typename VTRes, typename VTArg> struct Order<DenseMatrix<VTRes>, Dense
                     for (size_t r = 0; r < numRows; ++r)
                         valuesRes[r * rowSkipRes] = valuesArg[r * rowSkipArg];
                 res->colSortedness = {ColSortedness::Ascending};
+                return;
+            }
+        }
+
+        // A single integer column needs no row permutation when only values are requested.
+        if constexpr (std::is_same_v<VTRes, VTArg> && std::is_integral_v<VTArg>) {
+            if (arg->getNumCols() == 1 && numColIdxs == 1 && colIdxs[0] == 0 && numAscending == 1 && !returnIdx &&
+                groupsRes == nullptr && (res == nullptr || res->getRowSkip() == 1)) {
+                if (res == nullptr)
+                    res = DataObjectFactory::create<DenseMatrix<VTRes>>(numRows, 1, false);
+                else if (res->getNumRows() != numRows || res->getNumCols() != 1)
+                    throw std::runtime_error("order-kernel result has wrong dimensions");
+                if (numRows) {
+                    const auto *valuesArg = arg->getValues();
+                    auto *valuesRes = res->getValues();
+                    const size_t rowSkip = arg->getRowSkip();
+                    if (rowSkip == 1)
+                        std::copy_n(valuesArg, numRows, valuesRes);
+                    else
+                        for (size_t r = 0; r < numRows; ++r)
+                            valuesRes[r] = valuesArg[r * rowSkip];
+                    if (ascending[0])
+                        std::stable_sort(valuesRes, valuesRes + numRows);
+                    else
+                        std::stable_sort(valuesRes, valuesRes + numRows, std::greater<VTArg>());
+                }
+                if (canUseColSortedness)
+                    res->colSortedness = {ColSortedness::Ascending};
                 return;
             }
         }

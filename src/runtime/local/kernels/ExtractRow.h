@@ -183,6 +183,9 @@ template <typename VT, typename VTSel> struct ExtractRow<DenseMatrix<VT>, DenseM
         // Main Logic
         VT *allUpdatedValues = res->getValues();
         const VTSel *valuesSel = sel->getValues();
+        const VT *valuesArg = numRowsSel && numRowsArg && numColsArg ? arg->getValues() : nullptr;
+        const size_t rowSkipArg = arg->getRowSkip();
+        const size_t rowSkipRes = res->getRowSkip();
         for (size_t r = 0; r < numRowsSel; r++) {
             VTSel valSelectedRow = valuesSel[r]; // only one column
             if (valSelectedRow < 0)
@@ -203,11 +206,12 @@ template <typename VT, typename VTSel> struct ExtractRow<DenseMatrix<VT>, DenseM
                        << numRowsArg << ")'";
                 throw std::out_of_range(errMsg.str());
             } else {
-                const VT *allValues = arg->getValues() + static_cast<const size_t>(valSelectedRow) * arg->getRowSkip();
+                const VT *allValues =
+                    numColsArg ? valuesArg + static_cast<const size_t>(valSelectedRow) * rowSkipArg : nullptr;
                 for (size_t c = 0; c < numColsArg; c++) {
                     allUpdatedValues[c] = allValues[c];
                 }
-                allUpdatedValues += res->getRowSkip();
+                allUpdatedValues += rowSkipRes;
             }
         }
     }
