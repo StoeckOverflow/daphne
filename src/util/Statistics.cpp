@@ -71,13 +71,13 @@ void Statistics::dumpStatistics(KernelDispatchMapping &kdm) {
     spdlog::info("DAPHNE operator execution runtime statistics.");
     auto maxLen = getMaxKernelNameLength(kdm);
 
-    spdlog::info("{:<2}  {:<{}}  {:<9}{:<11}  {}  {}", "#", "Operator Name", maxLen, "Time(s)", "Count", "Avg(s)",
+    spdlog::info("{:<2}  {:<{}}  {:<14}{:<11}{:<14}{}", "#", "Operator Name", maxLen, "Time(s)", "Count", "Avg(s)",
                  "File:Line:Column");
     std::vector<OperatorStatistics> opStats = processStatisticsPerOperator(kdm);
 
     auto i = 0;
     for (auto const &[kdmInfo, count, opTime] : opStats) {
-        spdlog::info("{:<2}  {:<{}}  {:<9.2f}{:<13}{:<8.2f}{}", i++, kdmInfo.kernelName, maxLen, opTime, count,
+        spdlog::info("{:<2}  {:<{}}  {:<14.9f}{:<11}{:<14.9f}{}", i++, kdmInfo.kernelName, maxLen, opTime, count,
                      opTime / count, fmt::format("{}:{}:{}", kdmInfo.fileName, kdmInfo.line, kdmInfo.column));
         if (i > Statistics::MAX_STATS_COUNT)
             break;
