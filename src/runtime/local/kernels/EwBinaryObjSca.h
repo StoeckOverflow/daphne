@@ -26,6 +26,7 @@
 #include <runtime/local/kernels/BinaryOpCode.h>
 #include <runtime/local/kernels/EwBinarySca.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstring>
 #include <type_traits>
@@ -85,8 +86,15 @@ struct EwBinaryObjSca<DenseMatrix<VTRes>, DenseMatrix<VTLhs>, VTRhs> {
                     else
                         end = mid;
                 }
-                for (size_t r = 0; r < numRows; ++r)
-                    valuesRes[r * rowSkipRes] = r < begin;
+                // The boundary gives exact prefix and suffix lengths, including duplicates.
+                if (rowSkipRes == 1) {
+                    if (begin)
+                        std::fill_n(valuesRes, begin, VTRes(1));
+                    if (begin < numRows)
+                        std::fill_n(valuesRes + begin, numRows - begin, VTRes(0));
+                } else
+                    for (size_t r = 0; r < numRows; ++r)
+                        valuesRes[r * rowSkipRes] = r < begin;
                 return;
             }
         }

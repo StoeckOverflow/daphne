@@ -293,8 +293,12 @@ template <typename VTRes, typename VTArg> struct Order<DenseMatrix<VTRes>, Dense
                 auto *valuesRes = res->getValues();
                 const size_t rowSkipArg = arg->getRowSkip();
                 const size_t rowSkipRes = res->getRowSkip();
-                for (size_t r = 0; r < numRows; ++r)
-                    valuesRes[r * rowSkipRes] = valuesArg[r * rowSkipArg];
+                if (rowSkipArg == 1 && rowSkipRes == 1) {
+                    if (numRows)
+                        std::copy_n(valuesArg, numRows, valuesRes);
+                } else
+                    for (size_t r = 0; r < numRows; ++r)
+                        valuesRes[r * rowSkipRes] = valuesArg[r * rowSkipArg];
                 res->colSortedness = {ColSortedness::Ascending};
                 return;
             }
