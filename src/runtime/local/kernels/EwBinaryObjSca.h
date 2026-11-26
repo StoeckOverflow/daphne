@@ -28,6 +28,7 @@
 
 #include <cstddef>
 #include <cstring>
+#include <type_traits>
 
 // ****************************************************************************
 // Struct for partial template specialization
@@ -66,6 +67,29 @@ struct EwBinaryObjSca<DenseMatrix<VTRes>, DenseMatrix<VTLhs>, VTRhs> {
 
         const VTLhs *valuesLhs = lhs->getValues();
         VTRes *valuesRes = res->getValues();
+
+        if constexpr (std::is_same_v<VTRes, int64_t> && std::is_same_v<VTLhs, int64_t> &&
+                      std::is_same_v<VTRhs, int64_t>) {
+            const bool canUseColSortedness =
+                ctx && ctx->getUserConfig().adaptiveAnalyze && opCode == BinaryOpCode::LT && numCols == 1;
+            // The observation must describe the current input values.
+            if (canUseColSortedness && lhs->colSortedness.size() == 1 &&
+                lhs->colSortedness[0] == ColSortedness::Ascending) {
+                const size_t rowSkip = lhs->getRowSkip();
+                const size_t rowSkipRes = res->getRowSkip();
+                size_t begin = 0, end = numRows;
+                while (begin < end) {
+                    const size_t mid = begin + (end - begin) / 2;
+                    if (valuesLhs[mid * rowSkip] < rhs)
+                        begin = mid + 1;
+                    else
+                        end = mid;
+                }
+                for (size_t r = 0; r < numRows; ++r)
+                    valuesRes[r * rowSkipRes] = r < begin;
+                return;
+            }
+        }
 
         EwBinaryScaFuncPtr<VTRes, VTLhs, VTRhs> func = getEwBinaryScaFuncPtr<VTRes, VTLhs, VTRhs>(opCode);
 

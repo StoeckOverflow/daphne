@@ -15,7 +15,7 @@ func.func @comparison(%arg0: !daphne.Matrix<2x2xf64>, %arg1: f64) -> !daphne.Mat
 // INSERT-LABEL: func.func @comparison(%arg0: !daphne.Matrix<2x2xf64>, %arg1: f64) -> !daphne.Matrix<2x2xf64> {
 // INSERT-NEXT: %0 = "daphne.constant"() <{value = false}> : () -> i1
 // INSERT-NEXT: %1 = "daphne.constant"() <{value = true}> : () -> i1
-// INSERT-NEXT: "daphne.analyzeData"(%arg0, %0, %0, %1, %0) : (!daphne.Matrix<2x2xf64>, i1, i1, i1, i1) -> ()
+// INSERT-NEXT: "daphne.analyzeData"(%arg0, %0, %0, %1, %0, %0) : (!daphne.Matrix<2x2xf64>, i1, i1, i1, i1, i1) -> ()
 // INSERT-NEXT: %2 = "daphne.ewLt"(%arg0, %arg1) : (!daphne.Matrix<2x2xf64>, f64) -> !daphne.Matrix<2x2xf64>
 // INSERT-NEXT: return %2 : !daphne.Matrix<2x2xf64>
 // INSERT-NEXT: }
@@ -30,7 +30,7 @@ func.func @multiply(%arg0: !daphne.Matrix<2x2xf64>, %arg1: !daphne.Matrix<2x2xf6
 // INSERT-LABEL: func.func @multiply(%arg0: !daphne.Matrix<2x2xf64>, %arg1: !daphne.Matrix<2x2xf64>) -> !daphne.Matrix<2x2xf64> {
 // INSERT-NEXT: %0 = "daphne.constant"() <{value = false}> : () -> i1
 // INSERT-NEXT: %1 = "daphne.constant"() <{value = true}> : () -> i1
-// INSERT-NEXT: "daphne.analyzeData"(%arg0, %1, %0, %0, %0) : (!daphne.Matrix<2x2xf64>, i1, i1, i1, i1) -> ()
+// INSERT-NEXT: "daphne.analyzeData"(%arg0, %1, %0, %0, %0, %0) : (!daphne.Matrix<2x2xf64>, i1, i1, i1, i1, i1) -> ()
 // INSERT-NEXT: %2 = "daphne.matMul"(%arg0, %arg1, %0, %0) : (!daphne.Matrix<2x2xf64>, !daphne.Matrix<2x2xf64>, i1, i1) -> !daphne.Matrix<2x2xf64>
 // INSERT-NEXT: return %2 : !daphne.Matrix<2x2xf64>
 // INSERT-NEXT: }
@@ -43,7 +43,7 @@ func.func @transpose(%arg0: !daphne.Matrix<2x2xf64>, %arg1: !daphne.Matrix<2x2xf
 // INSERT-LABEL: func.func @transpose(%arg0: !daphne.Matrix<2x2xf64>, %arg1: !daphne.Matrix<2x2xf64>, %arg2: i1) -> !daphne.Matrix<2x2xf64> {
 // INSERT-NEXT: %0 = "daphne.constant"() <{value = true}> : () -> i1
 // INSERT-NEXT: %1 = "daphne.constant"() <{value = false}> : () -> i1
-// INSERT-NEXT: "daphne.analyzeData"(%arg0, %0, %1, %1, %1) : (!daphne.Matrix<2x2xf64>, i1, i1, i1, i1) -> ()
+// INSERT-NEXT: "daphne.analyzeData"(%arg0, %0, %1, %1, %1, %1) : (!daphne.Matrix<2x2xf64>, i1, i1, i1, i1, i1) -> ()
 // INSERT-NEXT: %2 = "daphne.matMul"(%arg0, %arg1, %arg2, %arg2) : (!daphne.Matrix<2x2xf64>, !daphne.Matrix<2x2xf64>, i1, i1) -> !daphne.Matrix<2x2xf64>
 // INSERT-NEXT: return %2 : !daphne.Matrix<2x2xf64>
 // INSERT-NEXT: }
@@ -56,7 +56,7 @@ func.func @join(%arg0: !daphne.Column<?xsi64>, %arg1: !daphne.Column<?xsi64>, %a
 // INSERT-LABEL: func.func @join(%arg0: !daphne.Column<?xsi64>, %arg1: !daphne.Column<?xsi64>, %arg2: index) -> !daphne.Column<?xui64> {
 // INSERT-NEXT: %0 = "daphne.constant"() <{value = false}> : () -> i1
 // INSERT-NEXT: %1 = "daphne.constant"() <{value = true}> : () -> i1
-// INSERT-NEXT: "daphne.analyzeData"(%arg1, %0, %0, %1, %0) : (!daphne.Column<?xsi64>, i1, i1, i1, i1) -> ()
+// INSERT-NEXT: "daphne.analyzeData"(%arg1, %0, %0, %1, %0, %0) : (!daphne.Column<?xsi64>, i1, i1, i1, i1, i1) -> ()
 // INSERT-NEXT: %2 = "daphne.colSemiJoin"(%arg0, %arg1, %arg2) : (!daphne.Column<?xsi64>, !daphne.Column<?xsi64>, index) -> !daphne.Column<?xui64>
 // INSERT-NEXT: return %2 : !daphne.Column<?xui64>
 // INSERT-NEXT: }
@@ -70,8 +70,8 @@ func.func @matrix_comparison(%arg0: !daphne.Matrix<2x2xf64>, %arg1: !daphne.Matr
 // INSERT-LABEL: func.func @matrix_comparison(%arg0: !daphne.Matrix<2x2xf64>, %arg1: !daphne.Matrix<2x2xf64>) -> !daphne.Matrix<2x2xf64> {
 // INSERT-NEXT: %0 = "daphne.constant"() <{value = false}> : () -> i1
 // INSERT-NEXT: %1 = "daphne.constant"() <{value = true}> : () -> i1
-// INSERT-NEXT: "daphne.analyzeData"(%arg0, %0, %0, %1, %0) : (!daphne.Matrix<2x2xf64>, i1, i1, i1, i1) -> ()
-// INSERT-NEXT: "daphne.analyzeData"(%arg1, %0, %0, %1, %0) : (!daphne.Matrix<2x2xf64>, i1, i1, i1, i1) -> ()
+// INSERT-NEXT: "daphne.analyzeData"(%arg0, %0, %0, %1, %0, %0) : (!daphne.Matrix<2x2xf64>, i1, i1, i1, i1, i1) -> ()
+// INSERT-NEXT: "daphne.analyzeData"(%arg1, %0, %0, %1, %0, %0) : (!daphne.Matrix<2x2xf64>, i1, i1, i1, i1, i1) -> ()
 // INSERT-NEXT: %2 = "daphne.ewLt"(%arg0, %arg1) : (!daphne.Matrix<2x2xf64>, !daphne.Matrix<2x2xf64>) -> !daphne.Matrix<2x2xf64>
 // INSERT-NEXT: return %2 : !daphne.Matrix<2x2xf64>
 // INSERT-NEXT: }
@@ -84,7 +84,7 @@ func.func @map_input(%arg0: !daphne.Matrix<2x2xf64>) -> !daphne.Matrix<2x2xf64> 
 // INSERT-LABEL: func.func @map_input(%arg0: !daphne.Matrix<2x2xf64>) -> !daphne.Matrix<2x2xf64> {
 // INSERT-NEXT: %0 = "daphne.constant"() <{value = false}> : () -> i1
 // INSERT-NEXT: %1 = "daphne.constant"() <{value = true}> : () -> i1
-// INSERT-NEXT: "daphne.analyzeData"(%arg0, %0, %0, %0, %1) : (!daphne.Matrix<2x2xf64>, i1, i1, i1, i1) -> ()
+// INSERT-NEXT: "daphne.analyzeData"(%arg0, %0, %0, %0, %1, %0) : (!daphne.Matrix<2x2xf64>, i1, i1, i1, i1, i1) -> ()
 // INSERT-NEXT: %2 = "daphne.map"(%arg0) <{func = "twice"}> : (!daphne.Matrix<2x2xf64>) -> !daphne.Matrix<2x2xf64>
 // INSERT-NEXT: return %2 : !daphne.Matrix<2x2xf64>
 // INSERT-NEXT: }
@@ -115,13 +115,13 @@ func.func @branches(%arg0: !daphne.Matrix<2x2xf64>, %arg1: f64, %arg2: i1) -> !d
 // INSERT-NEXT: %0 = scf.if %arg2 -> (!daphne.Matrix<2x2xf64>) {
 // INSERT-NEXT: %1 = "daphne.constant"() <{value = false}> : () -> i1
 // INSERT-NEXT: %2 = "daphne.constant"() <{value = true}> : () -> i1
-// INSERT-NEXT: "daphne.analyzeData"(%arg0, %1, %1, %2, %1) : (!daphne.Matrix<2x2xf64>, i1, i1, i1, i1) -> ()
+// INSERT-NEXT: "daphne.analyzeData"(%arg0, %1, %1, %2, %1, %1) : (!daphne.Matrix<2x2xf64>, i1, i1, i1, i1, i1) -> ()
 // INSERT-NEXT: %3 = "daphne.ewLt"(%arg0, %arg1) : (!daphne.Matrix<2x2xf64>, f64) -> !daphne.Matrix<2x2xf64>
 // INSERT-NEXT: scf.yield %3 : !daphne.Matrix<2x2xf64>
 // INSERT-NEXT: } else {
 // INSERT-NEXT: %1 = "daphne.constant"() <{value = false}> : () -> i1
 // INSERT-NEXT: %2 = "daphne.constant"() <{value = true}> : () -> i1
-// INSERT-NEXT: "daphne.analyzeData"(%arg0, %1, %1, %2, %1) : (!daphne.Matrix<2x2xf64>, i1, i1, i1, i1) -> ()
+// INSERT-NEXT: "daphne.analyzeData"(%arg0, %1, %1, %2, %1, %1) : (!daphne.Matrix<2x2xf64>, i1, i1, i1, i1, i1) -> ()
 // INSERT-NEXT: %3 = "daphne.ewLt"(%arg0, %arg1) : (!daphne.Matrix<2x2xf64>, f64) -> !daphne.Matrix<2x2xf64>
 // INSERT-NEXT: scf.yield %3 : !daphne.Matrix<2x2xf64>
 // INSERT-NEXT: }
@@ -140,7 +140,7 @@ func.func @known_transpose(%arg0: !daphne.Matrix<2x2xf64>, %arg1: !daphne.Matrix
 // INSERT-LABEL: func.func @known_transpose(%arg0: !daphne.Matrix<2x2xf64>, %arg1: !daphne.Matrix<2x2xf64>) -> !daphne.Matrix<2x2xf64> {
 // INSERT-NEXT: %0 = "daphne.constant"() <{value = false}> : () -> i1
 // INSERT-NEXT: %1 = "daphne.constant"() <{value = true}> : () -> i1
-// INSERT-NEXT: "daphne.analyzeData"(%arg0, %1, %0, %0, %0) : (!daphne.Matrix<2x2xf64>, i1, i1, i1, i1) -> ()
+// INSERT-NEXT: "daphne.analyzeData"(%arg0, %1, %0, %0, %0, %0) : (!daphne.Matrix<2x2xf64>, i1, i1, i1, i1, i1) -> ()
 // INSERT-NEXT: %2 = "daphne.matMul"(%arg0, %arg1, %1, %0) : (!daphne.Matrix<2x2xf64>, !daphne.Matrix<2x2xf64>, i1, i1) -> !daphne.Matrix<2x2xf64>
 // INSERT-NEXT: return %2 : !daphne.Matrix<2x2xf64>
 // INSERT-NEXT: }
@@ -153,7 +153,7 @@ func.func @reversed_comparison(%arg0: f64, %arg1: !daphne.Matrix<2x2xf64>) -> !d
 // INSERT-LABEL: func.func @reversed_comparison(%arg0: f64, %arg1: !daphne.Matrix<2x2xf64>) -> !daphne.Matrix<2x2xf64> {
 // INSERT-NEXT: %0 = "daphne.constant"() <{value = false}> : () -> i1
 // INSERT-NEXT: %1 = "daphne.constant"() <{value = true}> : () -> i1
-// INSERT-NEXT: "daphne.analyzeData"(%arg1, %0, %0, %1, %0) : (!daphne.Matrix<2x2xf64>, i1, i1, i1, i1) -> ()
+// INSERT-NEXT: "daphne.analyzeData"(%arg1, %0, %0, %1, %0, %0) : (!daphne.Matrix<2x2xf64>, i1, i1, i1, i1, i1) -> ()
 // INSERT-NEXT: %2 = "daphne.ewLt"(%arg0, %arg1) : (f64, !daphne.Matrix<2x2xf64>) -> !daphne.Matrix<2x2xf64>
 // INSERT-NEXT: return %2 : !daphne.Matrix<2x2xf64>
 // INSERT-NEXT: }
@@ -166,9 +166,31 @@ func.func @shared_operand(%arg0: !daphne.Matrix<2x2xf64>) -> !daphne.Matrix<2x2x
 // INSERT-LABEL: func.func @shared_operand(%arg0: !daphne.Matrix<2x2xf64>) -> !daphne.Matrix<2x2xf64> {
 // INSERT-NEXT: %0 = "daphne.constant"() <{value = false}> : () -> i1
 // INSERT-NEXT: %1 = "daphne.constant"() <{value = true}> : () -> i1
-// INSERT-NEXT: "daphne.analyzeData"(%arg0, %0, %0, %1, %0) : (!daphne.Matrix<2x2xf64>, i1, i1, i1, i1) -> ()
+// INSERT-NEXT: "daphne.analyzeData"(%arg0, %0, %0, %1, %0, %0) : (!daphne.Matrix<2x2xf64>, i1, i1, i1, i1, i1) -> ()
 // INSERT-NEXT: %2 = "daphne.ewLt"(%arg0, %arg0) : (!daphne.Matrix<2x2xf64>, !daphne.Matrix<2x2xf64>) -> !daphne.Matrix<2x2xf64>
 // INSERT-NEXT: return %2 : !daphne.Matrix<2x2xf64>
+// INSERT-NEXT: }
+
+// Sortedness is acquired through the regular property query for both consumers.
+func.func @sortedness(%arg0: !daphne.Matrix<8x1xsi64>) -> !daphne.Matrix<8x1xsi64> {
+  %0 = "daphne.constant"() <{value = 0 : index}> : () -> index
+  %1 = "daphne.constant"() <{value = true}> : () -> i1
+  %2 = "daphne.constant"() <{value = false}> : () -> i1
+  %3 = "daphne.constant"() <{value = 42 : si64}> : () -> si64
+  %4 = "daphne.order"(%arg0, %0, %1, %2) : (!daphne.Matrix<8x1xsi64>, index, i1, i1) -> !daphne.Matrix<8x1xsi64>
+  %5 = "daphne.ewLt"(%4, %3) : (!daphne.Matrix<8x1xsi64>, si64) -> !daphne.Matrix<8x1xsi64>
+  return %5 : !daphne.Matrix<8x1xsi64>
+}
+// INSERT-LABEL: func.func @sortedness(%arg0: !daphne.Matrix<8x1xsi64>) -> !daphne.Matrix<8x1xsi64> {
+// INSERT-NEXT: %0 = "daphne.constant"() <{value = 0 : index}> : () -> index
+// INSERT-NEXT: %1 = "daphne.constant"() <{value = true}> : () -> i1
+// INSERT-NEXT: %2 = "daphne.constant"() <{value = false}> : () -> i1
+// INSERT-NEXT: %3 = "daphne.constant"() <{value = 42 : si64}> : () -> si64
+// INSERT-NEXT: "daphne.analyzeData"(%arg0, %2, %2, %2, %2, %1) : (!daphne.Matrix<8x1xsi64>, i1, i1, i1, i1, i1) -> ()
+// INSERT-NEXT: %4 = "daphne.order"(%arg0, %0, %1, %2) : (!daphne.Matrix<8x1xsi64>, index, i1, i1) -> !daphne.Matrix<8x1xsi64>
+// INSERT-NEXT: "daphne.analyzeData"(%4, %2, %2, %1, %2, %1) : (!daphne.Matrix<8x1xsi64>, i1, i1, i1, i1, i1) -> ()
+// INSERT-NEXT: %5 = "daphne.ewLt"(%4, %3) : (!daphne.Matrix<8x1xsi64>, si64) -> !daphne.Matrix<8x1xsi64>
+// INSERT-NEXT: return %5 : !daphne.Matrix<8x1xsi64>
 // INSERT-NEXT: }
 
 //--- local.mlir
@@ -186,20 +208,20 @@ func.func @unsupported(%arg0: !daphne.Matrix<2x2xi1>, %arg1: !daphne.Matrix<2x2x
 func.func private @write(!daphne.Matrix<2x2xf64:rep[sparse]>)
 func.func @local_window(%arg0: !daphne.Matrix<2x2xf64:rep[sparse]>, %arg1: f64, %arg2: f64) -> (!daphne.Matrix<2x2xf64>, !daphne.Matrix<2x2xf64>) {
   %true = arith.constant true
-  "daphne.analyzeData"(%arg0, %true, %true, %true, %true) : (!daphne.Matrix<2x2xf64:rep[sparse]>, i1, i1, i1, i1) -> ()
   %false = arith.constant false
+  "daphne.analyzeData"(%arg0, %true, %true, %true, %true, %false) : (!daphne.Matrix<2x2xf64:rep[sparse]>, i1, i1, i1, i1, i1) -> ()
   %0 = "daphne.ewLt"(%arg0, %arg1) : (!daphne.Matrix<2x2xf64:rep[sparse]>, f64) -> !daphne.Matrix<2x2xf64>
   func.call @write(%arg0) : (!daphne.Matrix<2x2xf64:rep[sparse]>) -> ()
   %1 = "daphne.ewLt"(%arg0, %arg2) : (!daphne.Matrix<2x2xf64:rep[sparse]>, f64) -> !daphne.Matrix<2x2xf64>
   return %0, %1 : !daphne.Matrix<2x2xf64>, !daphne.Matrix<2x2xf64>
 }
 // LOCAL-LABEL: func.func @local_window
-// LOCAL: "daphne.analyzeData"(%arg0, %true, %true, %true, %true) : (!daphne.Matrix<2x2xf64:rep[sparse]>, i1, i1, i1, i1) -> ()
+// LOCAL: "daphne.analyzeData"(%arg0, %true, %true, %true, %true, %false) : (!daphne.Matrix<2x2xf64:rep[sparse]>, i1, i1, i1, i1, i1) -> ()
 // LOCAL: "daphne.ewLt"
 // LOCAL: call @write
 // LOCAL: %1 = "daphne.constant"() <{value = false}> : () -> i1
 // LOCAL: %2 = "daphne.constant"() <{value = true}> : () -> i1
-// LOCAL: "daphne.analyzeData"(%arg0, %1, %1, %2, %1) : (!daphne.Matrix<2x2xf64:rep[sparse]>, i1, i1, i1, i1) -> ()
+// LOCAL: "daphne.analyzeData"(%arg0, %1, %1, %2, %1, %1) : (!daphne.Matrix<2x2xf64:rep[sparse]>, i1, i1, i1, i1, i1) -> ()
 // LOCAL: "daphne.ewLt"
 // LOCAL: return
 
@@ -223,7 +245,7 @@ func.func @loops(%arg0: !daphne.Matrix<2x2xf64>, %arg1: f64, %arg2: index) {
 // LOCAL: scf.for
 // LOCAL: %0 = "daphne.constant"() <{value = false}> : () -> i1
 // LOCAL: %1 = "daphne.constant"() <{value = true}> : () -> i1
-// LOCAL: "daphne.analyzeData"(%arg0, %0, %0, %1, %0) : (!daphne.Matrix<2x2xf64>, i1, i1, i1, i1) -> ()
+// LOCAL: "daphne.analyzeData"(%arg0, %0, %0, %1, %0, %0) : (!daphne.Matrix<2x2xf64>, i1, i1, i1, i1, i1) -> ()
 // LOCAL: "daphne.ewLt"
 // LOCAL: scf.parallel
 // LOCAL: "daphne.ewLt"
@@ -233,14 +255,14 @@ func.func @loops(%arg0: !daphne.Matrix<2x2xf64>, %arg1: f64, %arg2: index) {
 func.func @partial(%arg0: !daphne.Matrix<2x2xf64>, %arg1: f64) -> !daphne.Matrix<2x2xf64> {
   %true = arith.constant true
   %false = arith.constant false
-  "daphne.analyzeData"(%arg0, %true, %false, %false, %false) : (!daphne.Matrix<2x2xf64>, i1, i1, i1, i1) -> ()
+  "daphne.analyzeData"(%arg0, %true, %false, %false, %false, %false) : (!daphne.Matrix<2x2xf64>, i1, i1, i1, i1, i1) -> ()
   %0 = "daphne.ewLt"(%arg0, %arg1) : (!daphne.Matrix<2x2xf64>, f64) -> !daphne.Matrix<2x2xf64>
   return %0 : !daphne.Matrix<2x2xf64>
 }
 // LOCAL-LABEL: func.func @partial
-// LOCAL: "daphne.analyzeData"(%arg0, %true, %false, %false, %false) : (!daphne.Matrix<2x2xf64>, i1, i1, i1, i1) -> ()
+// LOCAL: "daphne.analyzeData"(%arg0, %true, %false, %false, %false, %false) : (!daphne.Matrix<2x2xf64>, i1, i1, i1, i1, i1) -> ()
 // LOCAL: %0 = "daphne.constant"() <{value = false}> : () -> i1
 // LOCAL: %1 = "daphne.constant"() <{value = true}> : () -> i1
-// LOCAL: "daphne.analyzeData"(%arg0, %0, %0, %1, %0) : (!daphne.Matrix<2x2xf64>, i1, i1, i1, i1) -> ()
+// LOCAL: "daphne.analyzeData"(%arg0, %0, %0, %1, %0, %0) : (!daphne.Matrix<2x2xf64>, i1, i1, i1, i1, i1) -> ()
 // LOCAL: %2 = "daphne.ewLt"(%arg0, %arg1) : (!daphne.Matrix<2x2xf64>, f64) -> !daphne.Matrix<2x2xf64>
 // LOCAL: return %2 : !daphne.Matrix<2x2xf64>

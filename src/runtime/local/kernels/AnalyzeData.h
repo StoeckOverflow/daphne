@@ -88,6 +88,28 @@ template <typename VT> struct BoundsAccumulator : AccumulatorBase<BoundsAccumula
     }
 };
 
+// Consumes a single dense column in row order.
+template <typename VT> struct ColSortednessAccumulator : AccumulatorBase<ColSortednessAccumulator<VT>, VT> {
+    static_assert(std::is_same_v<VT, int64_t>);
+    std::optional<VT> previous;
+    bool ascending = true;
+    bool descending = true;
+
+    void updateValue(VT value, size_t) {
+        if (!ascending && !descending)
+            return;
+        if (previous) {
+            ascending &= *previous <= value;
+            descending &= *previous >= value;
+        }
+        previous = value;
+    }
+    ColSortedness finalize() const {
+        return ascending ? ColSortedness::Ascending : descending ? ColSortedness::Descending : ColSortedness::Unknown;
+    }
+    void writeResult(DenseMatrix<VT> *arg, size_t) const { arg->colSortedness = {finalize()}; }
+};
+
 template <typename VT> struct NumDistinctAccumulator : AccumulatorBase<NumDistinctAccumulator<VT>, VT> {
     bool hasNaN = false;
     std::unordered_set<VT> values;

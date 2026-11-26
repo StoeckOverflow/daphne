@@ -36,9 +36,10 @@
 #define VALUE_TYPES double, uint32_t
 
 template <class DT, typename VT>
-void checkEwBinaryObjSca(BinaryOpCode opCode, const DT *lhs, const VT rhs, const DT *exp) {
+void checkEwBinaryObjSca(BinaryOpCode opCode, const DT *lhs, const VT rhs, const DT *exp,
+                         DaphneContext *ctx = nullptr) {
     DT *res = nullptr;
-    ewBinaryObjSca<DT, DT, VT>(opCode, res, lhs, rhs, nullptr);
+    ewBinaryObjSca<DT, DT, VT>(opCode, res, lhs, rhs, ctx);
     CHECK(*res == *exp);
     DataObjectFactory::destroy(res);
 }
@@ -603,4 +604,37 @@ TEMPLATE_PRODUCT_TEST_CASE(TEST_NAME("some invalid op-code"), TAG_KERNELS, (DATA
     DT *res = nullptr;
     auto arg = genGivenVals<DT>(1, {1});
     CHECK_THROWS(ewBinaryObjSca<DT, DT, typename DT::VT>(static_cast<BinaryOpCode>(999), res, arg, 1, nullptr));
+}
+
+TEST_CASE(TEST_NAME("lt - column sortedness"), TAG_KERNELS) {
+    using DT = DenseMatrix<int64_t>;
+    using VT = typename DT::VT;
+    DaphneUserConfig config;
+    config.adaptiveAnalyze = GENERATE(false, true);
+    CAPTURE(config.adaptiveAnalyze);
+    DaphneContext context(config, KernelDispatchMapping::instance(), Statistics::instance(), PropertyLogger::instance(),
+                          StringRefCounter::instance());
+    auto lhs = genGivenVals<DT>(5, {-3, 0, 42, 42, 43});
+    lhs->colSortedness = {ColSortedness::Ascending};
+    VT rhs = 42;
+    DT *exp = nullptr;
+
+    SECTION("threshold below range") {
+        rhs = -4;
+        exp = genGivenVals<DT>(5, {0, 0, 0, 0, 0});
+    }
+    SECTION("threshold equals duplicate values") { exp = genGivenVals<DT>(5, {1, 1, 0, 0, 0}); }
+    SECTION("threshold above range") {
+        rhs = 44;
+        exp = genGivenVals<DT>(5, {1, 1, 1, 1, 1});
+    }
+    SECTION("unknown sortedness on unsorted input") {
+        lhs->set(0, 0, 43);
+        lhs->set(4, 0, -3);
+        lhs->colSortedness = {ColSortedness::Unknown};
+        exp = genGivenVals<DT>(5, {0, 1, 0, 0, 1});
+    }
+
+    checkEwBinaryObjSca<DT, VT>(BinaryOpCode::LT, lhs, rhs, exp, &context);
+    DataObjectFactory::destroy(lhs, exp);
 }

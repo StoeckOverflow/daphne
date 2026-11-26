@@ -181,3 +181,42 @@ TEMPLATE_PRODUCT_TEST_CASE("Order", TAG_KERNELS, (DenseMatrix, Matrix), (double,
 
     DataObjectFactory::destroy(argMatrix, resMatrix, expMatrix, resIdxs, expIdxs);
 }
+TEST_CASE("Order column sortedness", TAG_KERNELS) {
+    using DT = DenseMatrix<int64_t>;
+    DaphneUserConfig config;
+    config.adaptiveAnalyze = GENERATE(false, true);
+    CAPTURE(config.adaptiveAnalyze);
+    DaphneContext context(config, KernelDispatchMapping::instance(), Statistics::instance(), PropertyLogger::instance(),
+                          StringRefCounter::instance());
+    size_t colIdxs[] = {0};
+    bool ascending[] = {true};
+    DT *argMatrix = nullptr;
+    DT *resMatrix = nullptr;
+    DT *expMatrix = nullptr;
+
+    SECTION("ascending input") {
+        argMatrix = genGivenVals<DT>(5, {-3, 0, 42, 42, 43});
+        argMatrix->colSortedness = {ColSortedness::Ascending};
+        expMatrix = genGivenVals<DT>(5, {-3, 0, 42, 42, 43});
+    }
+    SECTION("unknown sortedness") {
+        argMatrix = genGivenVals<DT>(5, {42, -3, 43, 0, 42});
+        argMatrix->colSortedness = {ColSortedness::Unknown};
+        expMatrix = genGivenVals<DT>(5, {-3, 0, 42, 42, 43});
+    }
+    SECTION("descending request") {
+        argMatrix = genGivenVals<DT>(5, {-3, 0, 42, 42, 43});
+        argMatrix->colSortedness = {ColSortedness::Ascending};
+        ascending[0] = false;
+        expMatrix = genGivenVals<DT>(5, {43, 42, 42, 0, -3});
+    }
+
+    order(resMatrix, argMatrix, colIdxs, 1, ascending, 1, false, &context);
+    REQUIRE(resMatrix != nullptr);
+    CHECK(*resMatrix == *expMatrix);
+    CHECK(resMatrix != argMatrix);
+    const int64_t value = argMatrix->get(0, 0);
+    resMatrix->set(0, 0, 100);
+    CHECK(argMatrix->get(0, 0) == value);
+    DataObjectFactory::destroy(argMatrix, resMatrix, expMatrix);
+}

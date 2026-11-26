@@ -24,9 +24,11 @@ def DataPropertyValueBounds : I32EnumAttrCase<"ValueBounds", 1>;
 def DataPropertyDistinctCount : I32EnumAttrCase<"DistinctCount", 2>;
 def DataPropertyNumericalSymmetry : I32EnumAttrCase<"NumericalSymmetry", 3>;
 
+def DataPropertyColSortedness : I32EnumAttrCase<"ColSortedness", 4>;
+
 def DataPropertyKind : I32EnumAttr<"DataPropertyKind", "kind of data property", [
     DataPropertyNonzeroCount, DataPropertyValueBounds,
-    DataPropertyDistinctCount, DataPropertyNumericalSymmetry
+    DataPropertyDistinctCount, DataPropertyNumericalSymmetry, DataPropertyColSortedness
 ]> {
     let cppNamespace = "::mlir::daphne";
     let genSpecializedAttr = 0;

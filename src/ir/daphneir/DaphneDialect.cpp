@@ -590,6 +590,13 @@ mlir::daphne::MatrixType::verify(::llvm::function_ref<::mlir::InFlightDiagnostic
                            element.isUnsignedInteger(64);
     if (!supported)
         return emitOpError("requires a numeric matrix or column (f32, f64, si/ui8, si/ui32, si/ui64)");
+    auto [knownSortedness, analyzeSortedness] = CompilerUtils::isConstant<bool>(getAnalyzeColSortedness());
+    if (!knownSortedness || analyzeSortedness) {
+        auto matrix = dyn_cast<MatrixType>(type);
+        if (!matrix || matrix.getRepresentation() != MatrixRepresentation::Dense || !element.isSignedInteger(64) ||
+            matrix.getNumCols() != 1)
+            return emitOpError("column sortedness acquisition requires a dense single-column si64 matrix");
+    }
     if (isa<ColumnType>(type))
         for (Value request : {getAnalyzeSparsity(), getAnalyzeSymmetric(), getAnalyzeNumDistinct()}) {
             auto [constant, enabled] = CompilerUtils::isConstant<bool>(request);

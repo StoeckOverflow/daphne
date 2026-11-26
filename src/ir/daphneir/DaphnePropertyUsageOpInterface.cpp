@@ -60,6 +60,8 @@ void ColSemiJoinOp::getUsedProperties(unsigned operandIndex, llvm::SmallVectorIm
 
 void EwLtOp::getUsedProperties(unsigned operandIndex, llvm::SmallVectorImpl<DataPropertyKind> &properties) {
     getComparisonProperties(getLhsMutable(), getRhsMutable(), operandIndex, properties);
+    if (operandIndex == getLhsMutable().getOperandNumber() && isa<MatrixType>(getLhs().getType()))
+        properties.push_back(DataPropertyKind::ColSortedness);
 }
 
 void EwLeOp::getUsedProperties(unsigned operandIndex, llvm::SmallVectorImpl<DataPropertyKind> &properties) {
@@ -80,4 +82,9 @@ void EwEqOp::getUsedProperties(unsigned operandIndex, llvm::SmallVectorImpl<Data
 
 void EwNeqOp::getUsedProperties(unsigned operandIndex, llvm::SmallVectorImpl<DataPropertyKind> &properties) {
     getComparisonProperties(getLhsMutable(), getRhsMutable(), operandIndex, properties);
+}
+
+void OrderOp::getUsedProperties(unsigned operandIndex, llvm::SmallVectorImpl<DataPropertyKind> &properties) {
+    if (operandIndex == getArgMutable().getOperandNumber() && isa<MatrixType>(getArg().getType()))
+        properties.push_back(DataPropertyKind::ColSortedness);
 }

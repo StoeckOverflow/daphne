@@ -22,10 +22,10 @@
 // Kernel-catalog entry point: select a precompiled accumulator combination from runtime requests.
 template <class DT>
 void analyzeData(const DT *arg, bool analyzeSparsity, bool analyzeSymmetric, bool analyzeBounds,
-                 bool analyzeNumDistinct, DCTX(ctx)) {
+                 bool analyzeNumDistinct, bool analyzeColSortedness, DCTX(ctx)) {
     using VT = typename DT::VT;
     using namespace property_acquisition;
-    if (!(analyzeSparsity || analyzeSymmetric || analyzeBounds || analyzeNumDistinct))
+    if (!(analyzeSparsity || analyzeSymmetric || analyzeBounds || analyzeNumDistinct || analyzeColSortedness))
         return;
     if (!ctx)
         throw std::invalid_argument("analyzeData: acquisition requires a DaphneContext");
@@ -33,7 +33,22 @@ void analyzeData(const DT *arg, bool analyzeSparsity, bool analyzeSymmetric, boo
     if (mode != AcquisitionMode::Exact && mode != AcquisitionMode::Approx)
         throw std::invalid_argument("analyzeData: invalid acquisition mode");
 
+    if (analyzeColSortedness) {
+        if constexpr (std::is_same_v<DT, DenseMatrix<int64_t>>) {
+            if (arg->getNumCols() != 1)
+                throw std::invalid_argument("analyzeData: column sortedness requires one column");
+        } else
+            throw std::invalid_argument("analyzeData: column sortedness requires dense si64");
+    }
+
     auto runAcquisition = [&](auto... accumulators) {
+        if constexpr (std::is_same_v<DT, DenseMatrix<int64_t>>) {
+            if (analyzeColSortedness) {
+                auto state = AccumulatorSet(std::move(accumulators)..., ColSortednessAccumulator<VT>{});
+                analyzeData(arg, state, ctx);
+                return;
+            }
+        }
         auto state = AccumulatorSet(std::move(accumulators)...);
         analyzeData(arg, state, ctx);
     };

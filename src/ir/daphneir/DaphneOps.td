@@ -809,6 +809,7 @@ def Daphne_ReverseOp : Daphne_Op<"reverse", [
 }
 
 def Daphne_OrderOp : Daphne_Op<"order", [
+    DeclareOpInterfaceMethods<PropertyUsageOpInterface>,
     DeclareOpInterfaceMethods<InferFrameLabelsOpInterface>,
     DeclareOpInterfaceMethods<InferTypesOpInterface>, // due to possibility of returning indexes
     SameVariadicOperandSize,
@@ -1785,7 +1786,8 @@ def Daphne_AnalyzeDataOp : Daphne_Op<"analyzeData", [MemoryEffects<[MemRead, Mem
         BoolScalar:$analyzeSparsity,
         BoolScalar:$analyzeSymmetric,
         BoolScalar:$analyzeBounds,
-        BoolScalar:$analyzeNumDistinct
+        BoolScalar:$analyzeNumDistinct,
+        BoolScalar:$analyzeColSortedness
     );
 
     let results = (outs); // no results

@@ -33,7 +33,7 @@ namespace mlir {
 using namespace mlir;
 
 namespace {
-enum RequestIndex { Sparsity, Symmetric, Bounds, NumDistinct, NumRequests };
+enum RequestIndex { Sparsity, Symmetric, Bounds, NumDistinct, ColSortedness, NumRequests };
 using Requests = std::array<bool, NumRequests>;
 struct AdaptiveAnalyzePropertiesPass : impl::AdaptiveAnalyzePropertiesBase<AdaptiveAnalyzePropertiesPass> {
     AdaptiveAnalyzePropertiesPass() = default;
@@ -52,6 +52,10 @@ struct AdaptiveAnalyzePropertiesPass : impl::AdaptiveAnalyzePropertiesBase<Adapt
             return false;
         if (isa<daphne::ColumnType>(type))
             requests[Sparsity] = requests[Symmetric] = requests[NumDistinct] = false;
+        auto matrix = dyn_cast<daphne::MatrixType>(type);
+        if (!matrix || matrix.getRepresentation() != daphne::MatrixRepresentation::Dense ||
+            !element.isSignedInteger(64) || matrix.getNumCols() != 1)
+            requests[ColSortedness] = false;
         return llvm::is_contained(requests, true);
     }
 
@@ -115,6 +119,9 @@ struct AdaptiveAnalyzePropertiesPass : impl::AdaptiveAnalyzePropertiesBase<Adapt
                     }
                     for (auto property : properties) {
                         switch (property) {
+                        case daphne::DataPropertyKind::ColSortedness:
+                            it->second[ColSortedness] = true;
+                            break;
                         case daphne::DataPropertyKind::NonzeroCount:
                             it->second[Sparsity] = true;
                             break;
@@ -139,7 +146,7 @@ struct AdaptiveAnalyzePropertiesPass : impl::AdaptiveAnalyzePropertiesBase<Adapt
                     for (bool request : requests)
                         flags.push_back(builder.create<daphne::ConstantOp>(op.getLoc(), request));
                     builder.create<daphne::AnalyzeDataOp>(op.getLoc(), input, flags[Sparsity], flags[Symmetric],
-                                                          flags[Bounds], flags[NumDistinct]);
+                                                          flags[Bounds], flags[NumDistinct], flags[ColSortedness]);
                 }
             }
 

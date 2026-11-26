@@ -441,7 +441,7 @@ TEMPLATE_TEST_CASE("analyzeData request dispatch", TAG_KERNELS, DenseMatrix<doub
         matrix->upperBound = 7;
         matrix->numDistinct = -1;
         matrix->numDistinctEstimate = 99;
-        analyzeData(matrix, analyzeSparsity, analyzeSymmetric, analyzeBounds, analyzeNumDistinct, &context);
+        analyzeData(matrix, analyzeSparsity, analyzeSymmetric, analyzeBounds, analyzeNumDistinct, false, &context);
         CHECK(matrix->sparsity == (analyzeSparsity ? 0.5 : -1));
         // The matrix is rectangular. Requesting symmetry must overwrite the sentinel.
         CHECK(matrix->symmetric == (analyzeSymmetric ? BoolOrUnknown::False : BoolOrUnknown::True));
@@ -466,7 +466,7 @@ TEMPLATE_TEST_CASE("analyzeData request dispatch", TAG_KERNELS, DenseMatrix<doub
         }
         matrix->numDistinct = -1;
         matrix->numDistinctEstimate = 99;
-        analyzeData(matrix, true, false, true, true, &context);
+        analyzeData(matrix, true, false, true, true, false, &context);
         CHECK(matrix->sparsity == Approx(double(values.size() - 1) / values.size()));
         CHECK(matrix->lowerBound == 0);
         CHECK(matrix->upperBound == double(values.size() - 1));
@@ -477,9 +477,9 @@ TEMPLATE_TEST_CASE("analyzeData request dispatch", TAG_KERNELS, DenseMatrix<doub
     SECTION("invalid mode and missing context") {
         auto *matrix = genGivenVals<DT>(1, {0.0, 2.0});
         config.acquisitionMode = static_cast<AcquisitionMode>(99);
-        CHECK_THROWS_AS(analyzeData(matrix, false, false, false, true, &context), std::invalid_argument);
-        CHECK_THROWS_AS(analyzeData(matrix, true, false, false, false, nullptr), std::invalid_argument);
-        CHECK_NOTHROW(analyzeData(matrix, false, false, false, false, nullptr));
+        CHECK_THROWS_AS(analyzeData(matrix, false, false, false, true, false, &context), std::invalid_argument);
+        CHECK_THROWS_AS(analyzeData(matrix, true, false, false, false, false, nullptr), std::invalid_argument);
+        CHECK_NOTHROW(analyzeData(matrix, false, false, false, false, false, nullptr));
         DataObjectFactory::destroy(matrix);
     }
 }
@@ -497,15 +497,15 @@ TEST_CASE("analyzeData column dispatch and acquisition mode parsing", TAG_KERNEL
         column->getValues()[1] = 5;
         column->lowerBound = 99;
         column->upperBound = 99;
-        analyzeData(column, false, false, false, false, &context);
+        analyzeData(column, false, false, false, false, false, &context);
         CHECK(column->lowerBound == 99);
         CHECK(column->upperBound == 99);
-        analyzeData(column, false, false, true, false, &context);
+        analyzeData(column, false, false, true, false, false, &context);
         CHECK(column->lowerBound == -3);
         CHECK(column->upperBound == 5);
-        CHECK_THROWS_AS(analyzeData(column, true, false, false, false, &context), std::invalid_argument);
-        CHECK_THROWS_AS(analyzeData(column, false, true, false, false, &context), std::invalid_argument);
-        CHECK_THROWS_AS(analyzeData(column, false, false, false, true, &context), std::invalid_argument);
+        CHECK_THROWS_AS(analyzeData(column, true, false, false, false, false, &context), std::invalid_argument);
+        CHECK_THROWS_AS(analyzeData(column, false, true, false, false, false, &context), std::invalid_argument);
+        CHECK_THROWS_AS(analyzeData(column, false, false, false, true, false, &context), std::invalid_argument);
         DataObjectFactory::destroy(column);
     }
     SECTION("mode names") {
@@ -515,4 +515,39 @@ TEST_CASE("analyzeData column dispatch and acquisition mode parsing", TAG_KERNEL
         CHECK_FALSE(mlir::daphne::parseAcquisitionMode("simd").has_value());
         CHECK_FALSE(mlir::daphne::parseAcquisitionMode("").has_value());
     }
+}
+
+TEST_CASE("analyzeData column sortedness", TAG_KERNELS) {
+    using DT = DenseMatrix<int64_t>;
+    DaphneUserConfig config;
+    DaphneContext context(config, KernelDispatchMapping::instance(), Statistics::instance(), PropertyLogger::instance(),
+                          StringRefCounter::instance());
+    DT *matrix = nullptr;
+    ColSortedness exp = ColSortedness::Ascending;
+    bool analyzeBounds = false;
+
+    SECTION("ascending with duplicates") { matrix = genGivenVals<DT>(5, {-3, 0, 42, 42, 43}); }
+    SECTION("descending") {
+        matrix = genGivenVals<DT>(4, {43, 42, 42, -3});
+        exp = ColSortedness::Descending;
+    }
+    SECTION("unsorted with bounds") {
+        matrix = genGivenVals<DT>(5, {2, 1, 3, -7, 99});
+        exp = ColSortedness::Unknown;
+        analyzeBounds = true;
+    }
+    SECTION("constant") { matrix = genGivenVals<DT>(3, {42, 42, 42}); }
+    SECTION("empty") { matrix = DataObjectFactory::create<DT>(0, 1, false); }
+    SECTION("singleton") { matrix = genGivenVals<DT>(1, {42}); }
+
+    matrix->colSortedness = {ColSortedness::Descending};
+    analyzeData(matrix, false, false, analyzeBounds, false, true, &context);
+    REQUIRE(matrix->colSortedness.size() == 1);
+    CHECK(matrix->colSortedness[0] == exp);
+    if (analyzeBounds) {
+        // Bounds must include values visited after sortedness becomes unknown.
+        CHECK(matrix->lowerBound == -7);
+        CHECK(matrix->upperBound == 99);
+    }
+    DataObjectFactory::destroy(matrix);
 }

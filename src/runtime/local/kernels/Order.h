@@ -279,6 +279,27 @@ template <typename VTRes, typename VTArg> struct Order<DenseMatrix<VTRes>, Dense
             throw std::runtime_error("order-kernel called with invalid arguments");
         }
 
+        bool canUseColSortedness = false;
+        if constexpr (std::is_same_v<VTRes, int64_t> && std::is_same_v<VTArg, int64_t>) {
+            canUseColSortedness = ctx && ctx->getUserConfig().adaptiveAnalyze && arg->getNumCols() == 1 &&
+                                  numColIdxs == 1 && colIdxs[0] == 0 && numAscending == 1 && ascending[0] &&
+                                  !returnIdx && groupsRes == nullptr;
+            // The observation must describe the current input values.
+            if (canUseColSortedness && arg->colSortedness.size() == 1 &&
+                arg->colSortedness[0] == ColSortedness::Ascending) {
+                if (res == nullptr)
+                    res = DataObjectFactory::create<DenseMatrix<VTRes>>(numRows, 1, false);
+                const auto *valuesArg = arg->getValues();
+                auto *valuesRes = res->getValues();
+                const size_t rowSkipArg = arg->getRowSkip();
+                const size_t rowSkipRes = res->getRowSkip();
+                for (size_t r = 0; r < numRows; ++r)
+                    valuesRes[r * rowSkipRes] = valuesArg[r * rowSkipArg];
+                res->colSortedness = {ColSortedness::Ascending};
+                return;
+            }
+        }
+
         auto idx = DataObjectFactory::create<DenseMatrix<size_t>>(numRows, 1, false);
         auto indices = idx->getValues();
         std::iota(indices, indices + numRows, 0);
@@ -309,6 +330,8 @@ template <typename VTRes, typename VTArg> struct Order<DenseMatrix<VTRes>, Dense
                 throw std::runtime_error("when returnIdx is false, then VTRes "
                                          "and VTArg should be the same");
             DataObjectFactory::destroy(idx);
+            if (canUseColSortedness)
+                res->colSortedness = {ColSortedness::Ascending};
         }
     }
 };
