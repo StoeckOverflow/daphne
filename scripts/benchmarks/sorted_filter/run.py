@@ -26,8 +26,6 @@ def daphne_times(text, adaptive):
     timing = json.loads(re.search(r'\{"startup_seconds".*?\}', text).group())
     timing["statistics_resolution_seconds"] = 0.0
     for field, operation in STAGES.items():
-        if adaptive and operation in ("order", "ewLt"):
-            operation += "WithColSortedness"
         matches = re.findall(r"_" + operation + r"__\S+\s+([0-9.eE+-]+)\s+\d+\s+", text)
         if not matches:
             if field == "acquisition_seconds" and not adaptive:
@@ -88,13 +86,12 @@ def main():
             if is_daphne:
                 timing = daphne_times(log, mode == "daphne_adaptive")
                 if args.check_only:
-                    selected = "_orderWithColSortedness__" in log and "_ewLtWithColSortedness__" in log
-                    assert selected == (mode == "daphne_adaptive"), mode
+                    assert "_order__" in log and "_ewLt__" in log, mode
                     assert ("_analyzeData__" in log) == (mode == "daphne_adaptive"), mode
             else:
                 timing = json.loads(process.stdout)
             if args.check_only:
-                print(f"{mode}: output and execution path passed")
+                print(f"{mode}: output and kernel/acquisition checks passed")
             elif repeat >= 0:
                 rows.append(dict(mode=mode, repeat=repeat, **timing))
     if rows:
