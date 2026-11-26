@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run six sorted-filter scripts, or check correctness without collecting a benchmark."""
 import argparse
+from decimal import Decimal
 import json
 import os
 from pathlib import Path
@@ -23,6 +24,7 @@ STAGES = {"read_seconds": "read", "acquisition_seconds": "analyzeData",
 def daphne_times(text, adaptive):
     """Read the existing --timing JSON and --statistics table."""
     timing = json.loads(re.search(r'\{"startup_seconds".*?\}', text).group())
+    timing["statistics_resolution_seconds"] = 0.0
     for field, operation in STAGES.items():
         if adaptive and operation in ("order", "ewLt"):
             operation += "WithColSortedness"
@@ -33,6 +35,9 @@ def daphne_times(text, adaptive):
                 continue
             raise RuntimeError(f"Missing {operation} in kernel statistics. Inspect the saved log.")
         timing[field] = sum(map(float, matches))
+        timing["statistics_resolution_seconds"] = max(
+            timing["statistics_resolution_seconds"],
+            *(10.0 ** Decimal(value).as_tuple().exponent for value in matches))
     timing["compute_seconds"] = sum(timing[field] for field in STAGES)
     return timing
 
@@ -95,6 +100,10 @@ def main():
     if rows:
         pd.DataFrame(rows).to_csv(output_dir / "timings.csv", index=False)
         print(f"Saved {len(rows)} measurements to {output_dir / 'timings.csv'}")
+        if any(row.get("statistics_resolution_seconds", 0) >= 0.01 for row in rows):
+            print("DAPHNE kernel times are rounded to 10 ms. Zero does not mean no work. "
+                  "Stage sums and stacked bars cannot resolve short operations. "
+                  "The separate --timing execution_seconds includes writing and runtime overhead.")
 
 
 if __name__ == "__main__":

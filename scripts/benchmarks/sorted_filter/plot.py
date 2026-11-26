@@ -25,6 +25,8 @@ def main():
     args = parser.parse_args()
 
     data = pd.read_csv(args.input)
+    rounded = ("statistics_resolution_seconds" in data and
+               data["statistics_resolution_seconds"].max() >= 0.01)
     times = data[["acquisition_seconds"] + EXECUTION]
     if set(data["mode"]) != set(LABELS):
         parser.error("CSV must contain exactly the six benchmark modes")
@@ -49,8 +51,9 @@ def main():
     ax.legend(["Sortedness acquisition", "Execution (read + order + predicate + filter)"],
               loc="upper left", bbox_to_anchor=(0, -0.19), frameon=False)
     fig.text(0.08, 0.025,
-             "Means with min–max whiskers, not confidence intervals. Includes reading, excludes compilation and writing.\n"
-             "DAPHNE uses kernel timers. Python uses stage timers.", fontsize=9)
+             "Means with min–max whiskers, not confidence intervals. Includes reading, excludes compilation and writing.\n" +
+             ("DAPHNE kernel times are rounded to 10 ms, including zeros. Small differences are unresolved."
+              if rounded else "DAPHNE uses kernel timers. Python uses stage timers."), fontsize=9)
     fig.subplots_adjust(bottom=0.32, left=0.08, right=0.98, top=0.90)
     output = args.output or args.input.with_name("sorted_filter.png")
     output.parent.mkdir(parents=True, exist_ok=True)
