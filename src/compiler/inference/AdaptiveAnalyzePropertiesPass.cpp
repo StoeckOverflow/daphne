@@ -38,7 +38,9 @@ using Requests = std::array<bool, NumRequests>;
 struct AdaptiveAnalyzePropertiesPass : impl::AdaptiveAnalyzePropertiesBase<AdaptiveAnalyzePropertiesPass> {
     AdaptiveAnalyzePropertiesPass() = default;
     const KernelCatalog *catalog = nullptr;
-    explicit AdaptiveAnalyzePropertiesPass(const KernelCatalog *catalog) : catalog(catalog) {}
+    AdaptiveAnalyzePropertiesPass(const KernelCatalog *catalog, bool vectorized) : catalog(catalog) {
+        this->vectorized = vectorized;
+    }
 
     // Remove unsupported requests and return whether any supported request remains.
     static bool filterSupportedRequests(Value input, Requests &requests) {
@@ -98,6 +100,32 @@ struct AdaptiveAnalyzePropertiesPass : impl::AdaptiveAnalyzePropertiesBase<Adapt
         return false;
     }
 
+    // The supported order kernel establishes ascending sortedness on its fresh result.
+    // Only use this producer fact before any intervening operation can expose or mutate it.
+    static bool usesSortedOrderResult(Operation &consumer, Value input) {
+        auto comparison = dyn_cast<daphne::EwLtOp>(&consumer);
+        auto order = input.getDefiningOp<daphne::OrderOp>();
+        if (!comparison || !order || comparison.getLhs() != input || !comparison.getRhs().getType().isSignedInteger(64))
+            return false;
+        for (Value value : {order.getArg(), input, comparison.getRes()}) {
+            auto matrix = dyn_cast<daphne::MatrixType>(value.getType());
+            if (!matrix || matrix.getRepresentation() != daphne::MatrixRepresentation::Dense ||
+                !matrix.getElementType().isSignedInteger(64) || matrix.getNumCols() != 1)
+                return false;
+        }
+        if (order.getColIdxs().size() != 1 || order.getAscs().size() != 1)
+            return false;
+        auto [knownKey, key] = CompilerUtils::isConstant<size_t>(order.getColIdxs()[0]);
+        auto [knownAscending, ascending] = CompilerUtils::isConstant<bool>(order.getAscs()[0]);
+        auto [knownIndices, indices] = CompilerUtils::isConstant<bool>(order.getReturnIdxs());
+        if (!knownKey || key != 0 || !knownAscending || !ascending || !knownIndices || indices)
+            return false;
+        Operation *previous = consumer.getPrevNode();
+        while (previous && isa<daphne::ConstantOp, arith::ConstantOp>(previous))
+            previous = previous->getPrevNode();
+        return previous == order.getOperation();
+    }
+
     void processBlock(Block &block) {
         OpBuilder builder(block.getParentOp()->getContext());
         for (Operation &op : llvm::make_early_inc_range(block)) {
@@ -138,6 +166,10 @@ struct AdaptiveAnalyzePropertiesPass : impl::AdaptiveAnalyzePropertiesBase<Adapt
                     }
                 }
                 for (auto &[input, requests] : inputs) {
+                    if (usesSortedOrderResult(op, input)) {
+                        // This binary-search implementation needs sortedness, not value bounds.
+                        requests[ColSortedness] = requests[Bounds] = false;
+                    }
                     if (!filterSupportedRequests(input, requests) || !hasAcquisitionKernel(input) ||
                         hasLocalAcquisition(op, input, requests))
                         continue;
@@ -157,13 +189,44 @@ struct AdaptiveAnalyzePropertiesPass : impl::AdaptiveAnalyzePropertiesBase<Adapt
         }
     }
 
+    // Initially admit only a read-only predicate pipeline between order and filtering.
+    bool supportsVectorizedAcquisition() {
+        auto function = getOperation();
+        if (function.getNumArguments() || !function.getBody().hasOneBlock())
+            return false;
+        llvm::SmallVector<Operation *> operations;
+        for (Operation &op : function.getBody().front())
+            if (!isa<daphne::ConstantOp, arith::ConstantOp>(op))
+                operations.push_back(&op);
+        if (operations.size() != 6)
+            return false;
+        auto read = dyn_cast<daphne::ReadOp>(operations[0]);
+        auto order = dyn_cast<daphne::OrderOp>(operations[1]);
+        auto comparison = dyn_cast<daphne::EwLtOp>(operations[2]);
+        auto filter = dyn_cast<daphne::FilterRowOp>(operations[3]);
+        auto write = dyn_cast<daphne::WriteOp>(operations[4]);
+        auto ret = dyn_cast<daphne::ReturnOp>(operations[5]);
+        if (!read || !order || !comparison || !filter || !write || !ret || ret->getNumOperands())
+            return false;
+        return order.getArg() == read.getRes() && usesSortedOrderResult(*comparison, order.getRes()) &&
+               filter.getSource() == order.getRes() && filter.getSelectedRows() == comparison.getRes() &&
+               write.getArg() == filter.getRes();
+    }
+
     void runOnOperation() override {
+        if (vectorized && !supportsVectorizedAcquisition()) {
+            getOperation().emitError(
+                "adaptive vectorized execution currently requires a straight-line "
+                "read -> ascending single-column si64 order -> scalar less-than -> filterRow -> write workload");
+            signalPassFailure();
+            return;
+        }
         for (Block &block : getOperation().getBody())
             processBlock(block);
     }
 };
 } // namespace
 
-std::unique_ptr<Pass> daphne::createAdaptiveAnalyzePropertiesPass(const KernelCatalog *catalog) {
-    return std::make_unique<AdaptiveAnalyzePropertiesPass>(catalog);
+std::unique_ptr<Pass> daphne::createAdaptiveAnalyzePropertiesPass(const KernelCatalog *catalog, bool vectorized) {
+    return std::make_unique<AdaptiveAnalyzePropertiesPass>(catalog, vectorized);
 }

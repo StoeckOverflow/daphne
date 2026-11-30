@@ -215,6 +215,10 @@ TEST_CASE("Order column sortedness", TAG_KERNELS) {
     REQUIRE(resMatrix != nullptr);
     CHECK(*resMatrix == *expMatrix);
     CHECK(resMatrix != argMatrix);
+    if (config.adaptiveAnalyze && ascending[0]) {
+        REQUIRE(resMatrix->colSortedness.size() == 1);
+        CHECK(resMatrix->colSortedness[0] == ColSortedness::Ascending);
+    }
     const int64_t value = argMatrix->get(0, 0);
     resMatrix->set(0, 0, 100);
     CHECK(argMatrix->get(0, 0) == value);

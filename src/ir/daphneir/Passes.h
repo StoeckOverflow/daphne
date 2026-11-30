@@ -44,7 +44,8 @@ struct InferenceConfig {
     bool colSortednessInference;
 };
 
-std::unique_ptr<Pass> createAdaptiveAnalyzePropertiesPass(const KernelCatalog *catalog = nullptr);
+std::unique_ptr<Pass> createAdaptiveAnalyzePropertiesPass(const KernelCatalog *catalog = nullptr,
+                                                          bool vectorized = false);
 
 // alphabetically sorted list of passes
 std::unique_ptr<Pass> createAdaptTypesToKernelsPass();

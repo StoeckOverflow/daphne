@@ -631,9 +631,9 @@ int startDAPHNE(int argc, const char **argv, DaphneLibResult *daphneLibRes, int 
     }
     user_config.acquisitionMode = *mode;
     if (user_config.adaptiveAnalyze &&
-        (user_config.use_vectorized_exec || user_config.use_distributed || user_config.use_cuda ||
-         user_config.use_fpgaopencl || user_config.use_mlir_codegen || user_config.use_mlir_hybrid_codegen)) {
-        logErrorDaphneLibAware(daphneLibRes, "adaptiveAnalyze requires sequential CPU execution");
+        (user_config.use_distributed || user_config.use_cuda || user_config.use_fpgaopencl ||
+         user_config.use_mlir_codegen || user_config.use_mlir_hybrid_codegen)) {
+        logErrorDaphneLibAware(daphneLibRes, "adaptiveAnalyze requires local CPU execution");
         return StatusCode::PARSER_ERROR;
     }
     // Creates an MLIR context and loads the required MLIR dialects.

@@ -16,9 +16,11 @@
 
 #include <run_tests.h>
 
+#include <runtime/local/datagen/GenGivenVals.h>
 #include <runtime/local/datastructures/DenseMatrix.h>
 #include <runtime/local/kernels/CheckEqApprox.h>
 #include <runtime/local/kernels/EwBinaryMat.h>
+#include <runtime/local/kernels/EwBinaryObjSca.h>
 #include <runtime/local/kernels/RandMatrix.h>
 #include <runtime/local/vectorized/MTWrapper.h>
 
@@ -151,4 +153,44 @@ TEMPLATE_PRODUCT_TEST_CASE("Multi-threaded X*Y", TAG_VECTORIZED, (DATA_TYPES),
     DataObjectFactory::destroy(m2);
     DataObjectFactory::destroy(r1);
     DataObjectFactory::destroy(r2);
+}
+
+TEST_CASE("Vectorized column sortedness slices", TAG_VECTORIZED) {
+    using DT = DenseMatrix<int64_t>;
+    const auto sortedness = GENERATE(ColSortedness::Ascending, ColSortedness::Descending, ColSortedness::Unknown);
+    const int64_t rhs = GENERATE(-4, 42, 44);
+    DaphneUserConfig config;
+    config.adaptiveAnalyze = true;
+    config.use_vectorized_exec = true;
+    DaphneContext context(config, KernelDispatchMapping::instance(), Statistics::instance(), PropertyLogger::instance(),
+                          StringRefCounter::instance());
+    auto lhs = sortedness == ColSortedness::Descending ? genGivenVals<DT>(7, {43, 42, 42, 42, 0, -1, -3})
+                                                       : genGivenVals<DT>(7, {-3, -1, 0, 42, 42, 42, 43});
+    lhs->colSortedness = {sortedness};
+    auto res = DataObjectFactory::create<DT>(7, 1, false);
+    DT **outputs[] = {&res};
+    Structure *inputs[] = {lhs};
+    const bool isScalar[] = {false};
+    const int64_t rows[] = {7}, cols[] = {1};
+    const VectorSplit splits[] = {VectorSplit::ROWS};
+    const VectorCombine combines[] = {VectorCombine::ROWS};
+    size_t calls = 0;
+    auto function = [&](DT ***results, Structure **args, DaphneContext *ctx) {
+        auto input = static_cast<DT *>(args[0]);
+        REQUIRE(input->colSortedness.size() == 1);
+        CHECK(input->colSortedness[0] == sortedness);
+        ewBinaryObjSca<DT, DT, int64_t>(BinaryOpCode::LT, *results[0], input, rhs, ctx);
+        DataObjectFactory::destroy(input);
+        ++calls;
+    };
+    CompiledPipelineTaskData<DT> data{{function}, isScalar, inputs, 1,    1,    rows, cols,    splits,
+                                      combines,   0,        7,      rows, cols, 0,    &context};
+    std::mutex mutex;
+    CompiledPipelineTask<DT> task(data, mutex, outputs);
+    task.execute(0, 2);
+    CHECK(calls == 4);
+    for (size_t r = 0; r < 7; ++r)
+        CHECK(res->get(r, 0) == (lhs->get(r, 0) < rhs));
+    CHECK(lhs->colSortedness[0] == sortedness);
+    DataObjectFactory::destroy(lhs, res);
 }

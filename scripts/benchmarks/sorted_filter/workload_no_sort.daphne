@@ -1,0 +1,4 @@
+X = readMatrix($input);
+mask = X < 42;
+result = X[[mask, ]];
+write(result, $output);

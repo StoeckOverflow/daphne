@@ -10,12 +10,11 @@ start = perf_counter()
 data = np.loadtxt(sys.argv[1], dtype=np.int64, ndmin=1)
 loaded = perf_counter()
 
-analyzed = perf_counter()
-ordered = np.sort(data, kind="stable")
+data.sort(kind="stable")
 ordered_at = perf_counter()
-mask = ordered < 42
+mask = data < 42
 compared = perf_counter()
-result = ordered[mask]
+result = data[mask]
 filtered = perf_counter()
 
 # Serialization is outside the measured workload.
@@ -23,7 +22,7 @@ np.savetxt(sys.argv[2], result, fmt="%d")
 print(json.dumps(dict(
     read_seconds=loaded-start,
     acquisition_seconds=0.0,
-    order_seconds=ordered_at-analyzed,
+    order_seconds=ordered_at-loaded,
     predicate_seconds=compared-ordered_at,
     filter_seconds=filtered-compared,
     compute_seconds=filtered-start,

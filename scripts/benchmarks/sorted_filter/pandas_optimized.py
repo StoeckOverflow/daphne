@@ -1,31 +1,29 @@
 #!/usr/bin/env python3
-"""Use known sorted input, copy, compare with 42, and filter. Usage: pandas_optimized.py INPUT OUTPUT."""
+"""Detect sorted input, sort if needed, and select values below 42 by prefix slicing. Usage: pandas_optimized.py INPUT OUTPUT."""
 import json
 import sys
 from time import perf_counter
 
-import numpy as np
 import pandas as pd
 
 start = perf_counter()
-data = pd.read_csv(sys.argv[1], header=None, names=["x"], dtype="int64")
+data = pd.read_csv(sys.argv[1], header=None, names=["x"], dtype="int64", engine="c")["x"]
 loaded = perf_counter()
-# The runner validates the sorted-input contract outside the timed workload.
-ordered = data.copy()
+is_sorted = data.is_monotonic_increasing
+analyzed = perf_counter()
+ordered = data if is_sorted else data.sort_values(kind="stable")
 ordered_at = perf_counter()
-boundary = ordered["x"].searchsorted(42, side="left")
-mask = np.zeros(len(ordered), dtype=bool)
-mask[:boundary] = True
+boundary = ordered.searchsorted(42, side="left")
 compared = perf_counter()
-result = ordered.loc[mask, "x"].to_numpy()
+result = ordered.iloc[:boundary]
 filtered = perf_counter()
 
 # Serialization is outside the measured workload.
-np.savetxt(sys.argv[2], result, fmt="%d")
+result.to_csv(sys.argv[2], index=False, header=False)
 print(json.dumps(dict(
     read_seconds=loaded-start,
-    acquisition_seconds=0.0,
-    order_seconds=ordered_at-loaded,
+    acquisition_seconds=analyzed-loaded,
+    order_seconds=ordered_at-analyzed,
     predicate_seconds=compared-ordered_at,
     filter_seconds=filtered-compared,
     compute_seconds=filtered-start,

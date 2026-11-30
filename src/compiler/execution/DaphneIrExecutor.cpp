@@ -187,11 +187,11 @@ bool DaphneIrExecutor::runPasses(mlir::ModuleOp module) {
         pm.addPass(mlir::daphne::createPrintIRPass("IR after selecting physical operators:"));
 
     if (userConfig_.adaptiveAnalyze) {
-        if (userConfig_.use_vectorized_exec || userConfig_.use_distributed || userConfig_.use_cuda ||
-            userConfig_.use_fpgaopencl || userConfig_.use_mlir_codegen || userConfig_.use_mlir_hybrid_codegen)
-            throw std::runtime_error("adaptiveAnalyze requires sequential CPU execution");
-        pm.addNestedPass<mlir::func::FuncOp>(
-            mlir::daphne::createAdaptiveAnalyzePropertiesPass(&userConfig_.kernelCatalog));
+        if (userConfig_.use_distributed || userConfig_.use_cuda || userConfig_.use_fpgaopencl ||
+            userConfig_.use_mlir_codegen || userConfig_.use_mlir_hybrid_codegen)
+            throw std::runtime_error("adaptiveAnalyze requires local CPU execution");
+        pm.addNestedPass<mlir::func::FuncOp>(mlir::daphne::createAdaptiveAnalyzePropertiesPass(
+            &userConfig_.kernelCatalog, userConfig_.use_vectorized_exec));
     }
 
     pm.addNestedPass<mlir::func::FuncOp>(mlir::daphne::createAdaptTypesToKernelsPass());

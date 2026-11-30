@@ -1,4 +1,8 @@
 // RUN: split-file %s %t
+// RUN: daphne-opt %t/vectorized.mlir --adaptive-analyze-props='vectorized=true' --cse --verify-each | FileCheck %s --check-prefix=VECT --implicit-check-not='"daphne.analyzeData"'
+// RUN: not daphne-opt %t/vectorized_unsupported.mlir --adaptive-analyze-props='vectorized=true' 2>&1 | FileCheck %s --check-prefix=REJECT-VECT
+// REJECT-VECT: adaptive vectorized execution currently requires a straight-line
+// RUN: daphne-opt %t/ordered.mlir --adaptive-analyze-props --cse --verify-each | FileCheck %s --check-prefix=ORDER --implicit-check-not='"daphne.analyzeData"'
 // RUN: daphne-opt %t/requests.mlir --adaptive-analyze-props --cse --verify-each | FileCheck %s --check-prefix=INSERT --implicit-check-not='"daphne.analyzeData"'
 // RUN: daphne-opt %t/requests.mlir --pass-pipeline='builtin.module(func.func(adaptive-analyze-props,cse,adaptive-analyze-props,cse))' --verify-each | FileCheck %s --check-prefix=INSERT --implicit-check-not='"daphne.analyzeData"'
 // RUN: daphne-opt %t/requests.mlir --verify-each | FileCheck %s --check-prefix=DISABLED
@@ -171,7 +175,7 @@ func.func @shared_operand(%arg0: !daphne.Matrix<2x2xf64>) -> !daphne.Matrix<2x2x
 // INSERT-NEXT: return %2 : !daphne.Matrix<2x2xf64>
 // INSERT-NEXT: }
 
-// Sortedness is acquired through the regular property query for both consumers.
+// Acquire input sortedness once. The direct order result establishes ascending sortedness.
 func.func @sortedness(%arg0: !daphne.Matrix<8x1xsi64>) -> !daphne.Matrix<8x1xsi64> {
   %0 = "daphne.constant"() <{value = 0 : index}> : () -> index
   %1 = "daphne.constant"() <{value = true}> : () -> i1
@@ -188,7 +192,6 @@ func.func @sortedness(%arg0: !daphne.Matrix<8x1xsi64>) -> !daphne.Matrix<8x1xsi6
 // INSERT-NEXT: %3 = "daphne.constant"() <{value = 42 : si64}> : () -> si64
 // INSERT-NEXT: "daphne.analyzeData"(%arg0, %2, %2, %2, %2, %1) : (!daphne.Matrix<8x1xsi64>, i1, i1, i1, i1, i1) -> ()
 // INSERT-NEXT: %4 = "daphne.order"(%arg0, %0, %1, %2) : (!daphne.Matrix<8x1xsi64>, index, i1, i1) -> !daphne.Matrix<8x1xsi64>
-// INSERT-NEXT: "daphne.analyzeData"(%4, %2, %2, %1, %2, %1) : (!daphne.Matrix<8x1xsi64>, i1, i1, i1, i1, i1) -> ()
 // INSERT-NEXT: %5 = "daphne.ewLt"(%4, %3) : (!daphne.Matrix<8x1xsi64>, si64) -> !daphne.Matrix<8x1xsi64>
 // INSERT-NEXT: return %5 : !daphne.Matrix<8x1xsi64>
 // INSERT-NEXT: }
@@ -266,3 +269,97 @@ func.func @partial(%arg0: !daphne.Matrix<2x2xf64>, %arg1: f64) -> !daphne.Matrix
 // LOCAL: "daphne.analyzeData"(%arg0, %0, %0, %1, %0, %0) : (!daphne.Matrix<2x2xf64>, i1, i1, i1, i1, i1) -> ()
 // LOCAL: %2 = "daphne.ewLt"(%arg0, %arg1) : (!daphne.Matrix<2x2xf64>, f64) -> !daphne.Matrix<2x2xf64>
 // LOCAL: return %2 : !daphne.Matrix<2x2xf64>
+
+//--- ordered.mlir
+// Reuse only the direct ascending producer fact, not metadata or an intervening use.
+func.func @descending_comparison(%arg0: !daphne.Matrix<4x1xsi64>) -> !daphne.Matrix<4x1xsi64> {
+  %0 = "daphne.constant"() <{value = 0 : index}> : () -> index
+  %1 = "daphne.constant"() <{value = true}> : () -> i1
+  %2 = "daphne.constant"() <{value = false}> : () -> i1
+  %3 = "daphne.constant"() <{value = 42 : si64}> : () -> si64
+  %4 = "daphne.order"(%arg0, %0, %2, %2) : (!daphne.Matrix<4x1xsi64>, index, i1, i1) -> !daphne.Matrix<4x1xsi64>
+  %5 = "daphne.ewLt"(%4, %3) : (!daphne.Matrix<4x1xsi64>, si64) -> !daphne.Matrix<4x1xsi64>
+  return %5 : !daphne.Matrix<4x1xsi64>
+}
+// ORDER-LABEL: func.func @descending_comparison(%arg0: !daphne.Matrix<4x1xsi64>) -> !daphne.Matrix<4x1xsi64> {
+// ORDER-NEXT: %0 = "daphne.constant"() <{value = 0 : index}> : () -> index
+// ORDER-NEXT: %1 = "daphne.constant"() <{value = false}> : () -> i1
+// ORDER-NEXT: %2 = "daphne.constant"() <{value = 42 : si64}> : () -> si64
+// ORDER-NEXT: %3 = "daphne.constant"() <{value = true}> : () -> i1
+// ORDER-NEXT: "daphne.analyzeData"(%arg0, %1, %1, %1, %1, %3) : (!daphne.Matrix<4x1xsi64>, i1, i1, i1, i1, i1) -> ()
+// ORDER-NEXT: %4 = "daphne.order"(%arg0, %0, %1, %1) : (!daphne.Matrix<4x1xsi64>, index, i1, i1) -> !daphne.Matrix<4x1xsi64>
+// ORDER-NEXT: "daphne.analyzeData"(%4, %1, %1, %3, %1, %3) : (!daphne.Matrix<4x1xsi64>, i1, i1, i1, i1, i1) -> ()
+// ORDER-NEXT: %5 = "daphne.ewLt"(%4, %2) : (!daphne.Matrix<4x1xsi64>, si64) -> !daphne.Matrix<4x1xsi64>
+// ORDER-NEXT: return %5 : !daphne.Matrix<4x1xsi64>
+// ORDER-NEXT: }
+
+func.func @intervening_use(%arg0: !daphne.Matrix<4x1xsi64>) -> !daphne.Matrix<4x1xsi64> {
+  %0 = "daphne.constant"() <{value = 0 : index}> : () -> index
+  %1 = "daphne.constant"() <{value = true}> : () -> i1
+  %2 = "daphne.constant"() <{value = false}> : () -> i1
+  %3 = "daphne.constant"() <{value = 42 : si64}> : () -> si64
+  %4 = "daphne.order"(%arg0, %0, %1, %2) : (!daphne.Matrix<4x1xsi64>, index, i1, i1) -> !daphne.Matrix<4x1xsi64>
+  "daphne.print"(%4, %2, %1) : (!daphne.Matrix<4x1xsi64>, i1, i1) -> ()
+  %5 = "daphne.ewLt"(%4, %3) : (!daphne.Matrix<4x1xsi64>, si64) -> !daphne.Matrix<4x1xsi64>
+  return %5 : !daphne.Matrix<4x1xsi64>
+}
+// ORDER-LABEL: func.func @intervening_use(%arg0: !daphne.Matrix<4x1xsi64>) -> !daphne.Matrix<4x1xsi64> {
+// ORDER-NEXT: %0 = "daphne.constant"() <{value = 0 : index}> : () -> index
+// ORDER-NEXT: %1 = "daphne.constant"() <{value = true}> : () -> i1
+// ORDER-NEXT: %2 = "daphne.constant"() <{value = false}> : () -> i1
+// ORDER-NEXT: %3 = "daphne.constant"() <{value = 42 : si64}> : () -> si64
+// ORDER-NEXT: "daphne.analyzeData"(%arg0, %2, %2, %2, %2, %1) : (!daphne.Matrix<4x1xsi64>, i1, i1, i1, i1, i1) -> ()
+// ORDER-NEXT: %4 = "daphne.order"(%arg0, %0, %1, %2) : (!daphne.Matrix<4x1xsi64>, index, i1, i1) -> !daphne.Matrix<4x1xsi64>
+// ORDER-NEXT: "daphne.print"(%4, %2, %1) : (!daphne.Matrix<4x1xsi64>, i1, i1) -> ()
+// ORDER-NEXT: "daphne.analyzeData"(%4, %2, %2, %1, %2, %1) : (!daphne.Matrix<4x1xsi64>, i1, i1, i1, i1, i1) -> ()
+// ORDER-NEXT: %5 = "daphne.ewLt"(%4, %3) : (!daphne.Matrix<4x1xsi64>, si64) -> !daphne.Matrix<4x1xsi64>
+// ORDER-NEXT: return %5 : !daphne.Matrix<4x1xsi64>
+// ORDER-NEXT: }
+
+//--- vectorized.mlir
+func.func @main() {
+  %0 = "daphne.constant"() <{value = "input.csv"}> : () -> !daphne.String
+  %1 = "daphne.constant"() <{value = "output.csv"}> : () -> !daphne.String
+  %2 = "daphne.constant"() <{value = 0 : index}> : () -> index
+  %3 = "daphne.constant"() <{value = true}> : () -> i1
+  %4 = "daphne.constant"() <{value = false}> : () -> i1
+  %5 = "daphne.constant"() <{value = 42 : si64}> : () -> si64
+  %6 = "daphne.read"(%0) : (!daphne.String) -> !daphne.Matrix<7x1xsi64>
+  %7 = "daphne.order"(%6, %2, %3, %4) : (!daphne.Matrix<7x1xsi64>, index, i1, i1) -> !daphne.Matrix<7x1xsi64>
+  %8 = "daphne.ewLt"(%7, %5) : (!daphne.Matrix<7x1xsi64>, si64) -> !daphne.Matrix<7x1xsi64>
+  %9 = "daphne.filterRow"(%7, %8) : (!daphne.Matrix<7x1xsi64>, !daphne.Matrix<7x1xsi64>) -> !daphne.Matrix<?x1xsi64>
+  "daphne.write"(%9, %1) : (!daphne.Matrix<?x1xsi64>, !daphne.String) -> ()
+  "daphne.return"() : () -> ()
+}
+// VECT-LABEL: func.func @main() {
+// VECT-NEXT: %0 = "daphne.constant"() <{value = "input.csv"}> : () -> !daphne.String
+// VECT-NEXT: %1 = "daphne.constant"() <{value = "output.csv"}> : () -> !daphne.String
+// VECT-NEXT: %2 = "daphne.constant"() <{value = 0 : index}> : () -> index
+// VECT-NEXT: %3 = "daphne.constant"() <{value = true}> : () -> i1
+// VECT-NEXT: %4 = "daphne.constant"() <{value = false}> : () -> i1
+// VECT-NEXT: %5 = "daphne.constant"() <{value = 42 : si64}> : () -> si64
+// VECT-NEXT: %6 = "daphne.read"(%0) : (!daphne.String) -> !daphne.Matrix<7x1xsi64>
+// VECT-NEXT: "daphne.analyzeData"(%6, %4, %4, %4, %4, %3) : (!daphne.Matrix<7x1xsi64>, i1, i1, i1, i1, i1) -> ()
+// VECT-NEXT: %7 = "daphne.order"(%6, %2, %3, %4) : (!daphne.Matrix<7x1xsi64>, index, i1, i1) -> !daphne.Matrix<7x1xsi64>
+// VECT-NEXT: %8 = "daphne.ewLt"(%7, %5) : (!daphne.Matrix<7x1xsi64>, si64) -> !daphne.Matrix<7x1xsi64>
+// VECT-NEXT: %9 = "daphne.filterRow"(%7, %8) : (!daphne.Matrix<7x1xsi64>, !daphne.Matrix<7x1xsi64>) -> !daphne.Matrix<?x1xsi64>
+// VECT-NEXT: "daphne.write"(%9, %1) : (!daphne.Matrix<?x1xsi64>, !daphne.String) -> ()
+// VECT-NEXT: "daphne.return"() : () -> ()
+// VECT-NEXT: }
+
+//--- vectorized_unsupported.mlir
+// Descending order is outside the admitted adaptive vectorized specialization.
+func.func @main() {
+  %0 = "daphne.constant"() <{value = "input.csv"}> : () -> !daphne.String
+  %1 = "daphne.constant"() <{value = "output.csv"}> : () -> !daphne.String
+  %2 = "daphne.constant"() <{value = 0 : index}> : () -> index
+  %3 = "daphne.constant"() <{value = true}> : () -> i1
+  %4 = "daphne.constant"() <{value = false}> : () -> i1
+  %5 = "daphne.constant"() <{value = 42 : si64}> : () -> si64
+  %6 = "daphne.read"(%0) : (!daphne.String) -> !daphne.Matrix<7x1xsi64>
+  %7 = "daphne.order"(%6, %2, %4, %4) : (!daphne.Matrix<7x1xsi64>, index, i1, i1) -> !daphne.Matrix<7x1xsi64>
+  %8 = "daphne.ewLt"(%7, %5) : (!daphne.Matrix<7x1xsi64>, si64) -> !daphne.Matrix<7x1xsi64>
+  %9 = "daphne.filterRow"(%7, %8) : (!daphne.Matrix<7x1xsi64>, !daphne.Matrix<7x1xsi64>) -> !daphne.Matrix<?x1xsi64>
+  "daphne.write"(%9, %1) : (!daphne.Matrix<?x1xsi64>, !daphne.String) -> ()
+  "daphne.return"() : () -> ()
+}

@@ -39,6 +39,8 @@ def DistributePipelines : Pass<"distribute-pipelines", "::mlir::func::FuncOp"> {
 def AdaptiveAnalyzeProperties : Pass<"adaptive-analyze-props", "::mlir::func::FuncOp"> {
     let summary = "Acquire operand characteristics declared by property usage interfaces";
     let constructor = "mlir::daphne::createAdaptiveAnalyzePropertiesPass()";
+    let options = [Option<"vectorized", "vectorized", "bool", "false",
+        "Restrict acquisition to the supported CPU vectorized sorted-filter workload">];
 }
 
 def Inference: Pass<"inference", "::mlir::func::FuncOp"> {
