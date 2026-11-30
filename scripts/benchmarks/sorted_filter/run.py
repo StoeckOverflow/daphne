@@ -3,6 +3,8 @@
 import argparse
 from decimal import Decimal
 import json
+from importlib.metadata import version
+import platform
 import os
 from pathlib import Path
 import random
@@ -17,7 +19,10 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 MODES = ["numpy_normal", "numpy_optimized", "pandas_normal", "pandas_optimized",
          "daphne_normal", "daphne_adaptive",
-         "numpy_no_sort", "pandas_no_sort", "daphne_no_sort"]
+         "numpy_no_sort", "pandas_no_sort", "daphne_no_sort",
+         "polars_no_sort", "polars_normal", "polars_optimized",
+         "duckdb_no_sort", "duckdb_normal",
+         "numpy_threaded_no_sort", "numpy_threaded_normal", "numpy_threaded_optimized"]
 STAGES = {"read_seconds": "read", "acquisition_seconds": "analyzeData",
           "order_seconds": "order", "predicate_seconds": "ewLt", "filter_seconds": "filterRow"}
 
@@ -85,6 +90,11 @@ def main():
     expected = np.sort(values[values < 42], kind="stable")
     output_dir = args.output.resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
+    versions = {name: version(name) for name in ["numpy", "pandas", "polars", "duckdb"]}
+    (output_dir / "environment.json").write_text(json.dumps(dict(
+        python=sys.version, platform=platform.platform(), versions=versions,
+        input=str(input_path), num_rows=len(values), threads=args.threads,
+        cpus=cpus[:args.threads], repeats=args.repeats), indent=2) + "\n")
     rows = []
     rng = random.Random(42)
     configurations = [(thread_mode, mode) for thread_mode in ["ST", "MT"] for mode in MODES]
@@ -102,7 +112,7 @@ def main():
             env = dict(os.environ, OMP_NUM_THREADS=library_threads,
                        OPENBLAS_NUM_THREADS=library_threads, MKL_NUM_THREADS=library_threads,
                        NUMEXPR_NUM_THREADS=library_threads, NUMEXPR_MAX_THREADS=library_threads,
-                       DAPHNE_ADAPTIVE="0")
+                       DAPHNE_ADAPTIVE="0", POLARS_MAX_THREADS=str(threads), BENCHMARK_THREADS=str(threads))
             output = output_dir / f"{thread_mode}-{mode}.csv"
             script = HERE / (mode + (".sh" if is_daphne else ".py"))
             command = ["taskset", "-c", ",".join(map(str, selected_cpus)),
@@ -111,16 +121,18 @@ def main():
                 command.append("--explain=kernels")
                 if thread_mode == "MT":
                     command.extend(["--vec", f"--num-threads={threads}"])
+            if mode.startswith("duckdb") and args.check_only:
+                command.append("--explain")
             process = subprocess.run(command, cwd=ROOT, env=env, text=True, capture_output=True, timeout=120)
             log = process.stdout + "\n" + process.stderr
             (output_dir / f"{thread_mode}-{mode}-{repeat}.log").write_text(log)
-            metadata = dict(system=mode.split("_")[0],
+            metadata = dict(system="numpy_threaded" if mode.startswith("numpy_threaded_") else mode.split("_")[0],
                             approach="no_sort" if no_sort else "normal" if mode.endswith("normal") else "fast",
                             mode=mode, thread_configuration=thread_mode, threads=threads,
                             cpus=",".join(map(str, selected_cpus)))
             if process.returncode:
                 raise RuntimeError(f"{thread_mode} {mode} failed:\n{log}")
-            actual = np.loadtxt(output, dtype=np.int64, ndmin=1)
+            actual = np.loadtxt(output, dtype=np.int64, ndmin=1) if output.stat().st_size else np.array([], dtype=np.int64)
             np.testing.assert_array_equal(actual, values[values < 42] if no_sort else expected, err_msg=f"{thread_mode} {mode}")
             if is_daphne:
                 acquisitions = log.count('callee = "_analyzeData__')
@@ -133,12 +145,20 @@ def main():
                     timing = daphne_times(log, mode == "daphne_adaptive", thread_mode == "MT", no_sort)
             else:
                 timing = json.loads(process.stdout)
+                if mode.startswith("numpy_threaded_"):
+                    assert timing["configured_workers"] == (min(threads, len(values)) if threads > 1 and len(values) > 1 else 0), mode
+                if mode.startswith(("polars", "duckdb")):
+                    assert timing["effective_threads"] == threads, mode
             if args.check_only:
                 print(f"{thread_mode} {mode}: output and execution checks passed")
             elif repeat >= 0:
-                timing["processing_seconds"] = sum(timing[field] for field in STAGES if field != "read_seconds")
+                timing["processing_seconds"] = sum(timing.get(field) or 0.0 for field in [*STAGES, "predicate_filter_seconds"] if field != "read_seconds")
                 rows.append(dict(**metadata, status="ok", repeat=repeat, **timing))
     if not args.check_only:
+        for thread_mode in ["ST", "MT"]:
+            rows.append(dict(system="duckdb", approach="fast", mode="duckdb_adaptive",
+                             thread_configuration=thread_mode, threads=1 if thread_mode == "ST" else args.threads,
+                             status="unsupported", reason="No explicit sortedness-adaptive SQL implementation"))
         pd.DataFrame(rows).to_csv(output_dir / "timings.csv", index=False)
         print(f"Saved measurements to {output_dir / 'timings.csv'}")
 
