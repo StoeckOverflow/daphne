@@ -10,9 +10,7 @@ start = perf_counter()
 data = pl.read_csv(sys.argv[1], has_header=False, schema={"x": pl.Int64}).get_column("x")
 loaded = perf_counter()
 
-is_sorted = data.is_sorted()
-analyzed = perf_counter()
-data = data if is_sorted else data.sort()
+data = data.sort()
 ordered_at = perf_counter()
 boundary = data.search_sorted(42, side="left")
 compared = perf_counter()
@@ -23,8 +21,8 @@ filtered = perf_counter()
 result.to_frame().write_csv(sys.argv[2], include_header=False)
 print(json.dumps(dict(
     read_seconds=loaded-start,
-    acquisition_seconds=analyzed-loaded,
-    order_seconds=ordered_at-analyzed,
+    acquisition_seconds=0.0,
+    order_seconds=ordered_at-loaded,
     predicate_seconds=compared-ordered_at,
     filter_seconds=filtered-compared,
     compute_seconds=filtered-start,

@@ -1,4 +1,5 @@
 // RUN: split-file %s %t
+// RUN: daphne-opt %t/static_sortedness.mlir --inference --adaptive-analyze-props --transfer-data-props --cse --verify-each | FileCheck %s --check-prefix=STATIC --implicit-check-not='"daphne.analyzeData"'
 // RUN: daphne-opt %t/vectorized.mlir --adaptive-analyze-props='vectorized=true' --cse --verify-each | FileCheck %s --check-prefix=VECT --implicit-check-not='"daphne.analyzeData"'
 // RUN: not daphne-opt %t/vectorized_unsupported.mlir --adaptive-analyze-props='vectorized=true' 2>&1 | FileCheck %s --check-prefix=REJECT-VECT
 // REJECT-VECT: adaptive vectorized execution currently requires a straight-line
@@ -175,7 +176,7 @@ func.func @shared_operand(%arg0: !daphne.Matrix<2x2xf64>) -> !daphne.Matrix<2x2x
 // INSERT-NEXT: return %2 : !daphne.Matrix<2x2xf64>
 // INSERT-NEXT: }
 
-// Acquire input sortedness once. The direct order result establishes ascending sortedness.
+// Sorting establishes ascending sortedness without acquiring input sortedness.
 func.func @sortedness(%arg0: !daphne.Matrix<8x1xsi64>) -> !daphne.Matrix<8x1xsi64> {
   %0 = "daphne.constant"() <{value = 0 : index}> : () -> index
   %1 = "daphne.constant"() <{value = true}> : () -> i1
@@ -190,7 +191,6 @@ func.func @sortedness(%arg0: !daphne.Matrix<8x1xsi64>) -> !daphne.Matrix<8x1xsi6
 // INSERT-NEXT: %1 = "daphne.constant"() <{value = true}> : () -> i1
 // INSERT-NEXT: %2 = "daphne.constant"() <{value = false}> : () -> i1
 // INSERT-NEXT: %3 = "daphne.constant"() <{value = 42 : si64}> : () -> si64
-// INSERT-NEXT: "daphne.analyzeData"(%arg0, %2, %2, %2, %2, %1) : (!daphne.Matrix<8x1xsi64>, i1, i1, i1, i1, i1) -> ()
 // INSERT-NEXT: %4 = "daphne.order"(%arg0, %0, %1, %2) : (!daphne.Matrix<8x1xsi64>, index, i1, i1) -> !daphne.Matrix<8x1xsi64>
 // INSERT-NEXT: %5 = "daphne.ewLt"(%4, %3) : (!daphne.Matrix<8x1xsi64>, si64) -> !daphne.Matrix<8x1xsi64>
 // INSERT-NEXT: return %5 : !daphne.Matrix<8x1xsi64>
@@ -339,7 +339,6 @@ func.func @main() {
 // VECT-NEXT: %4 = "daphne.constant"() <{value = false}> : () -> i1
 // VECT-NEXT: %5 = "daphne.constant"() <{value = 42 : si64}> : () -> si64
 // VECT-NEXT: %6 = "daphne.read"(%0) : (!daphne.String) -> !daphne.Matrix<7x1xsi64>
-// VECT-NEXT: "daphne.analyzeData"(%6, %4, %4, %4, %4, %3) : (!daphne.Matrix<7x1xsi64>, i1, i1, i1, i1, i1) -> ()
 // VECT-NEXT: %7 = "daphne.order"(%6, %2, %3, %4) : (!daphne.Matrix<7x1xsi64>, index, i1, i1) -> !daphne.Matrix<7x1xsi64>
 // VECT-NEXT: %8 = "daphne.ewLt"(%7, %5) : (!daphne.Matrix<7x1xsi64>, si64) -> !daphne.Matrix<7x1xsi64>
 // VECT-NEXT: %9 = "daphne.filterRow"(%7, %8) : (!daphne.Matrix<7x1xsi64>, !daphne.Matrix<7x1xsi64>) -> !daphne.Matrix<?x1xsi64>
@@ -363,3 +362,33 @@ func.func @main() {
   "daphne.write"(%9, %1) : (!daphne.Matrix<?x1xsi64>, !daphne.String) -> ()
   "daphne.return"() : () -> ()
 }
+
+//--- static_sortedness.mlir
+// Sort unknown input, infer the result's ordering, and transfer it without acquisition.
+func.func @static_sortedness(%arg0: !daphne.Matrix<7x1xsi64>) {
+  %0 = "daphne.constant"() <{value = 0 : index}> : () -> index
+  %1 = "daphne.constant"() <{value = true}> : () -> i1
+  %2 = "daphne.constant"() <{value = false}> : () -> i1
+  %3 = "daphne.constant"() <{value = 42 : si64}> : () -> si64
+  %4 = "daphne.order"(%arg0, %0, %1, %2) : (!daphne.Matrix<7x1xsi64>, index, i1, i1) -> !daphne.Matrix<7x1xsi64>
+  %5 = "daphne.ewLt"(%4, %3) : (!daphne.Matrix<7x1xsi64>, si64) -> !daphne.Matrix<7x1xsi64>
+  return
+}
+
+// STATIC-LABEL: func.func @static_sortedness(%arg0: !daphne.Matrix<7x1xsi64>) {
+// STATIC-NEXT: %0 = "daphne.constant"() <{value = 0 : index}> : () -> index
+// STATIC-NEXT: %1 = "daphne.constant"() <{value = true}> : () -> i1
+// STATIC-NEXT: %2 = "daphne.constant"() <{value = false}> : () -> i1
+// STATIC-NEXT: %3 = "daphne.constant"() <{value = 42 : si64}> : () -> si64
+// STATIC-NEXT: %4 = "daphne.order"(%arg0, %0, %1, %2) : (!daphne.Matrix<7x1xsi64>, index, i1, i1) -> !daphne.Matrix<7x1xsi64:colSortedness[ascending]>
+// STATIC-NEXT: %5 = "daphne.constant"() <{value = -1.000000e+00 : f64}> : () -> f64
+// STATIC-NEXT: %6 = "daphne.constant"() <{value = -1 : si64}> : () -> si64
+// STATIC-NEXT: %7 = "daphne.constant"() <{value = 0.000000e+00 : f64}> : () -> f64
+// STATIC-NEXT: %8 = "daphne.constant"() <{value = 1 : si64}> : () -> si64
+// STATIC-NEXT: "daphne.transferProperties"(%4, %5, %6, %6, %2, %7, %2, %7, %8) : (!daphne.Matrix<7x1xsi64:colSortedness[ascending]>, f64, si64, si64, i1, f64, i1, f64, si64) -> ()
+// STATIC-NEXT: %9 = "daphne.ewLt"(%4, %3) : (!daphne.Matrix<7x1xsi64:colSortedness[ascending]>, si64) -> !daphne.Matrix<7x1xsi64:colSortedness[descending]:lowerBound[0.000000e+00]:upperBound[1.000000e+00]>
+// STATIC-NEXT: %10 = "daphne.constant"() <{value = 1.000000e+00 : f64}> : () -> f64
+// STATIC-NEXT: %11 = "daphne.constant"() <{value = 2 : si64}> : () -> si64
+// STATIC-NEXT: "daphne.transferProperties"(%9, %5, %6, %6, %1, %7, %1, %10, %11) : (!daphne.Matrix<7x1xsi64:colSortedness[descending]:lowerBound[0.000000e+00]:upperBound[1.000000e+00]>, f64, si64, si64, i1, f64, i1, f64, si64) -> ()
+// STATIC-NEXT: return
+// STATIC-NEXT: }

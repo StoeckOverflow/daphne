@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read a sorted CSV, order, compare with 42, and filter. Usage: numpy_normal.py INPUT OUTPUT."""
+"""Read a CSV, order, compare with 42, and filter. Usage: numpy_normal.py INPUT OUTPUT."""
 import json
 import sys
 from time import perf_counter
@@ -10,7 +10,7 @@ start = perf_counter()
 data = np.loadtxt(sys.argv[1], dtype=np.int64, ndmin=1)
 loaded = perf_counter()
 
-data.sort(kind="stable")
+data.sort()
 ordered_at = perf_counter()
 mask = data < 42
 compared = perf_counter()

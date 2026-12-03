@@ -45,8 +45,11 @@ def main():
     if "predicate_filter_seconds" not in valid:
         valid["predicate_filter_seconds"] = 0.0
     valid.loc[~combined, "predicate_filter_seconds"] = 0.0
-    execution_fields.append("predicate_filter_seconds")
-    times = valid[["acquisition_seconds", "predicate_filter_seconds"] + EXECUTION]
+    if "transfer_seconds" not in valid:
+        valid["transfer_seconds"] = 0.0
+    valid["transfer_seconds"] = valid.transfer_seconds.fillna(0.0)
+    execution_fields.extend(["predicate_filter_seconds", "transfer_seconds"])
+    times = valid[["acquisition_seconds", "predicate_filter_seconds", "transfer_seconds"] + EXECUTION]
     if not np.isfinite(times.to_numpy()).all() or (times < 0).any().any():
         parser.error("Timings must be finite, nonnegative seconds")
     valid["acquisition"] = valid.acquisition_seconds * 1000
@@ -60,6 +63,8 @@ def main():
                     ("order_seconds", "Sorting", "xxx"),
                     ("predicate_seconds", "Predicate", "---"),
                     ("filter_seconds", "Filtering", "")]
+        if valid.transfer_seconds.any():
+            segments.append(("transfer_seconds", "Property transfer", "++"))
         if combined.any():
             segments.append(("predicate_filter_seconds", "Predicate + filtering", "+++"))
         for field in execution_fields:
@@ -72,6 +77,8 @@ def main():
             segments[1] = ("execution", "Execution incl. loading", "")
         elif not args.exclude_read:
             segments.insert(0, ("reading", "CSV reading / loading", "..."))
+    if not valid.acquisition.any():
+        segments = [segment for segment in segments if segment[0] != "acquisition"]
     if args.exclude_read:
         segments = [segment for segment in segments if segment[0] != "reading"]
     groups = [("normal", "With sort"), ("fast", "Adaptive")]
@@ -126,18 +133,21 @@ def main():
                ylabel="Time (ms)", xlim=(-0.7, (len(systems) + 1) * len(groups) - 1.3))
         ax.set_ylim(0, max(valid.total.max() * 1.35, 1.0))
         ax.grid(axis="y", alpha=0.25)
-    label_legend = [Line2D([], [], color="#0072B2", label="Processing label: execution + acquisition, excludes CSV loading"),
-                    Line2D([], [], color="#7B3294", label="Acquisition label: property analysis (included in processing)")]
+    label_legend = [Line2D([], [], color="#0072B2", label="Processing label: execution + property overhead, excludes CSV loading")]
+    if valid.acquisition.any():
+        label_legend.append(Line2D([], [], color="#7B3294", label="Acquisition label: property analysis (included in processing)"))
     if not args.exclude_read:
         label_legend.insert(0, Line2D([], [], color="black", label="Total label: CSV loading + processing"))
     fig.legend(handles=[Patch(facecolor=color, label=label) for label, color in systems.values()] +
                [Patch(facecolor="white", edgecolor="black", hatch=hatch, label=label)
                 for _, label, hatch in segments] + label_legend, loc="upper center", ncol=4)
+    adaptation = ("Adaptive: sortedness acquisition and sorted search." if valid.acquisition.any() else
+                  "Adaptive: sort first, then sorted search. DAPHNE transfers compiler-inferred sortedness.")
     fig.text(0.09, 0.02,
              "Means with min–max whiskers. " +
              ("Excludes CSV loading and writing; DAPHNE compilation excluded.\n" if args.exclude_read
-              else "Includes CSV loading; excludes writing and DAPHNE compilation. Blue labels exclude loading but include acquisition.\n") +
-             "Adaptive: explicit adaptation in Python, compiler-inserted analysis in DAPHNE.\n"
+              else "Includes CSV loading; excludes writing and DAPHNE compilation. Blue labels exclude loading and include property transfer.\n") +
+             adaptation + "\n" +
              "MT DAPHNE uses --vec. Thread limits do not parallelize every operation.\n" +
              ("DuckDB includes query planning and materialization; Adaptive is unavailable." if "duckdb" in systems
               else "DAPHNE adaptation is restricted to this single-column integer workload."), fontsize=9)

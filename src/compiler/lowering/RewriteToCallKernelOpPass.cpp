@@ -52,6 +52,8 @@ class KernelReplacement : public RewritePattern {
     // TODO This method is only required since MLIR does not seem to
     // provide a means to get this information.
     static size_t getNumODSOperands(Operation *op) {
+        if (llvm::isa<daphne::TransferPropertiesOp>(op))
+            return 9;
         if (llvm::isa<daphne::ThetaJoinOp>(op))
             return 4;
         if (llvm::isa<daphne::OrderOp>(op))
@@ -108,6 +110,11 @@ class KernelReplacement : public RewritePattern {
         if (auto concreteOp = llvm::dyn_cast<daphne::OrderOp>(op)) {
             auto idxAndLen = concreteOp.getODSOperandIndexAndLength(index);
             static bool isVariadic[] = {false, true, true, false};
+            return std::make_tuple(idxAndLen.first, idxAndLen.second, isVariadic[index]);
+        }
+        if (auto concreteOp = llvm::dyn_cast<daphne::TransferPropertiesOp>(op)) {
+            auto idxAndLen = concreteOp.getODSOperandIndexAndLength(index);
+            static bool isVariadic[] = {false, false, false, false, false, false, false, false, true};
             return std::make_tuple(idxAndLen.first, idxAndLen.second, isVariadic[index]);
         }
         throw ErrorHandler::compilerError(op, "RewriteToCallKernelOpPass",
@@ -201,8 +208,8 @@ class KernelReplacement : public RewritePattern {
             // TODO Unfortunately, one needs to know the exact N for
             // AtLeastNOperands... There seems to be no simple way to
             // detect if an operation has variadic ODS operands with any N.
-            op->hasTrait<OpTrait::VariadicOperands>() || op->hasTrait<OpTrait::AtLeastNOperands<1>::Impl>() ||
-            op->hasTrait<OpTrait::AtLeastNOperands<2>::Impl>()) {
+            isa<daphne::TransferPropertiesOp>(op) || op->hasTrait<OpTrait::VariadicOperands>() ||
+            op->hasTrait<OpTrait::AtLeastNOperands<1>::Impl>() || op->hasTrait<OpTrait::AtLeastNOperands<2>::Impl>()) {
             // For operations with variadic ODS operands, we replace all
             // occurrences of a variadic ODS operand by a single operand of
             // type VariadicPack as well as an operand for the number of
@@ -235,7 +242,9 @@ class KernelReplacement : public RewritePattern {
                     // Note that we cannot simply omit the type, since the
                     // underlying kernel expects an "empty list" (represented
                     // in the DAPHNE compiler by an empty VariadicPack).
-                    if (llvm::dyn_cast<daphne::GroupOp>(op) && i == 2)
+                    if (isa<daphne::TransferPropertiesOp>(op) && i == 8)
+                        odsOperandTy = rewriter.getIntegerType(64, true);
+                    else if (llvm::dyn_cast<daphne::GroupOp>(op) && i == 2)
                         // A GroupOp may have zero aggregation column names, but their type is string anyway.
                         odsOperandTy = daphne::StringType::get(rewriter.getContext());
                     else if (llvm::dyn_cast<daphne::CreateFrameOp>(op) && i == 0)

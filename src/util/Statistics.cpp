@@ -66,7 +66,7 @@ std::vector<OperatorStatistics> Statistics::processStatisticsPerOperator(KernelD
     return stats;
 }
 
-void Statistics::dumpStatistics(KernelDispatchMapping &kdm) {
+void Statistics::dumpStatistics(KernelDispatchMapping &kdm, size_t maxEntries) {
     spdlog::set_level(spdlog::level::info);
     spdlog::info("DAPHNE operator execution runtime statistics.");
     auto maxLen = getMaxKernelNameLength(kdm);
@@ -75,11 +75,11 @@ void Statistics::dumpStatistics(KernelDispatchMapping &kdm) {
                  "File:Line:Column");
     std::vector<OperatorStatistics> opStats = processStatisticsPerOperator(kdm);
 
-    auto i = 0;
+    size_t i = 0;
     for (auto const &[kdmInfo, count, opTime] : opStats) {
         spdlog::info("{:<2}  {:<{}}  {:<14.9f}{:<11}{:<14.9f}{}", i++, kdmInfo.kernelName, maxLen, opTime, count,
                      opTime / count, fmt::format("{}:{}:{}", kdmInfo.fileName, kdmInfo.line, kdmInfo.column));
-        if (i > Statistics::MAX_STATS_COUNT)
+        if (maxEntries && i >= maxEntries)
             break;
     }
 }

@@ -354,6 +354,8 @@ int startDAPHNE(int argc, const char **argv, DaphneLibResult *daphneLibRes, int 
                                   llvm::cl::init(configFileInitValue));
 
     static opt<bool> enableStatistics("statistics", cat(daphneOptions), desc("Enables runtime statistics output."));
+    static opt<unsigned> statisticsLimit("statistics-limit", cat(daphneOptions),
+                                         desc("Maximum runtime statistics entries (0 prints all)."), init(10));
 
     static opt<bool> enablePropertyRecording(
         "enable-property-recording", cat(daphneOptions),
@@ -786,7 +788,7 @@ int startDAPHNE(int argc, const char **argv, DaphneLibResult *daphneLibRes, int 
     }
 
     if (user_config.enable_statistics)
-        Statistics::instance().dumpStatistics(KernelDispatchMapping::instance());
+        Statistics::instance().dumpStatistics(KernelDispatchMapping::instance(), statisticsLimit);
 
     if (user_config.enable_property_recording)
         PropertyLogger::instance().savePropertiesAsJson(user_config.properties_file_path);

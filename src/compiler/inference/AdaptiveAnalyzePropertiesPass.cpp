@@ -100,7 +100,7 @@ struct AdaptiveAnalyzePropertiesPass : impl::AdaptiveAnalyzePropertiesBase<Adapt
         return false;
     }
 
-    // The supported order kernel establishes ascending sortedness on its fresh result.
+    // Ascending order establishes sortedness on its fresh result at compile time.
     // Only use this producer fact before any intervening operation can expose or mutate it.
     static bool usesSortedOrderResult(Operation &consumer, Value input) {
         auto comparison = dyn_cast<daphne::EwLtOp>(&consumer);
@@ -166,6 +166,12 @@ struct AdaptiveAnalyzePropertiesPass : impl::AdaptiveAnalyzePropertiesBase<Adapt
                     }
                 }
                 for (auto &[input, requests] : inputs) {
+                    if (auto order = dyn_cast<daphne::OrderOp>(op)) {
+                        // Sorting establishes the predicate's property without scanning the unsorted input.
+                        for (Operation *user : order.getRes().getUsers())
+                            if (usesSortedOrderResult(*user, order.getRes()))
+                                requests[ColSortedness] = false;
+                    }
                     if (usesSortedOrderResult(op, input)) {
                         // This binary-search implementation needs sortedness, not value bounds.
                         requests[ColSortedness] = requests[Bounds] = false;

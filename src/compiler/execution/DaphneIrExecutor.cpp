@@ -175,10 +175,6 @@ bool DaphneIrExecutor::runPasses(mlir::ModuleOp module) {
     if (userConfig_.explain_select_matrix_repr)
         pm.addPass(mlir::daphne::createPrintIRPass("IR after selecting matrix representations:"));
 
-    // pm.addNestedPass<mlir::func::FuncOp>(mlir::daphne::createTransferDataPropertiesPass());
-    if (userConfig_.explain_transfer_data_props)
-        pm.addPass(mlir::daphne::createPrintIRPass("IR after transferring data properties:"));
-
     if (userConfig_.use_phy_op_selection) {
         pm.addPass(mlir::daphne::createPhyOperatorSelectionPass());
         pm.addPass(mlir::createCSEPass());
@@ -193,6 +189,12 @@ bool DaphneIrExecutor::runPasses(mlir::ModuleOp module) {
         pm.addNestedPass<mlir::func::FuncOp>(mlir::daphne::createAdaptiveAnalyzePropertiesPass(
             &userConfig_.kernelCatalog, userConfig_.use_vectorized_exec));
     }
+
+    // Transfer inferred properties before kernel type adaptation removes them.
+    if (userConfig_.adaptiveAnalyze)
+        pm.addNestedPass<mlir::func::FuncOp>(mlir::daphne::createTransferDataPropertiesPass());
+    if (userConfig_.explain_transfer_data_props)
+        pm.addPass(mlir::daphne::createPrintIRPass("IR after transferring data properties:"));
 
     pm.addNestedPass<mlir::func::FuncOp>(mlir::daphne::createAdaptTypesToKernelsPass());
     if (userConfig_.explain_type_adaptation)

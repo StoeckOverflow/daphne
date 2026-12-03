@@ -331,8 +331,6 @@ template <typename VTRes, typename VTArg> struct Order<DenseMatrix<VTRes>, Dense
                     else
                         std::stable_sort(valuesRes, valuesRes + numRows, std::greater<VTArg>());
                 }
-                if (canUseColSortedness)
-                    res->colSortedness = {ColSortedness::Ascending};
                 return;
             }
         }
@@ -367,8 +365,6 @@ template <typename VTRes, typename VTArg> struct Order<DenseMatrix<VTRes>, Dense
                 throw std::runtime_error("when returnIdx is false, then VTRes "
                                          "and VTArg should be the same");
             DataObjectFactory::destroy(idx);
-            if (canUseColSortedness)
-                res->colSortedness = {ColSortedness::Ascending};
         }
     }
 };

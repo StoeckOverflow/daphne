@@ -1,0 +1,5 @@
+{
+  "branch": "bench/adaptive-sorted-filter",
+  "commit": "6868c2ff93ee59555bee46eaa520bc15062898c8",
+  "build": "Rebuilt current branch after regenerating stale kernel source files."
+}

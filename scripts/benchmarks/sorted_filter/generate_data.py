@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate one reproducible sorted si64 CSV and DAPHNE metadata."""
+"""Generate one reproducible unsorted si64 CSV and DAPHNE metadata."""
 import argparse
 import json
 from pathlib import Path
@@ -19,7 +19,6 @@ rng = np.random.default_rng(args.seed)
 values = rng.integers(-100, 200, args.rows, dtype=np.int64)
 # Include values below, equal to, and above the filter threshold.
 values[:4] = [41, 42, 42, 43]
-values.sort()
 
 args.output.parent.mkdir(parents=True, exist_ok=True)
 np.savetxt(args.output, values, fmt="%d")
@@ -32,4 +31,4 @@ metadata = {
 }
 metadata_path = Path(f"{args.output}.meta")
 metadata_path.write_text(json.dumps(metadata, indent=2) + "\n")
-print(f"Wrote {args.rows} sorted values to {args.output}")
+print(f"Wrote {args.rows} unsorted values to {args.output}")

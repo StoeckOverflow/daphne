@@ -102,7 +102,7 @@ template <class DT> class CompiledPipelineTaskBase : public Task {
             } else if (VectorSplit::ROWS == _data._splits[i]) {
                 auto *slice = _data._inputs[i]->sliceRow(rowStart, rowEnd);
                 if (_data._ctx && _data._ctx->getUserConfig().adaptiveAnalyze) {
-                    // Acquisition finishes before workers start. Contiguous row slices preserve sortedness.
+                    // Property transfer finishes before workers start. Contiguous row slices preserve sortedness.
                     auto *input = dynamic_cast<const DenseMatrix<int64_t> *>(_data._inputs[i]);
                     auto *matrix = dynamic_cast<DenseMatrix<int64_t> *>(slice);
                     if (input && matrix && input->getNumCols() == 1 && input->colSortedness.size() == 1)

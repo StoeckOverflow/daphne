@@ -76,14 +76,12 @@ inline std::ostream &operator<<(std::ostream &os, const OperatorStatistics &opSt
  * - file, line and column position information in the source file
  * Entries are printed in descending order of total time spent for the operand.
  *
- * TODO: MAX_STATS_COUNT should be adjustable by the user.
  */
 class Statistics {
   private:
     using Time = std::chrono::time_point<std::chrono::high_resolution_clock>;
     using KernelStats = std::vector<std::tuple<int, std::chrono::duration<double>>>;
 
-    static constexpr int MAX_STATS_COUNT = 10;
     std::mutex m_times;
     KernelStats kernelExecutionTimes;
     std::unordered_map<int, Time> startTimes;
@@ -94,5 +92,5 @@ class Statistics {
     static Statistics &instance();
     void startKernelTimer(int kId);
     void stopKernelTimer(int kId);
-    void dumpStatistics(KernelDispatchMapping &kdm);
+    void dumpStatistics(KernelDispatchMapping &kdm, size_t maxEntries = 10);
 };
