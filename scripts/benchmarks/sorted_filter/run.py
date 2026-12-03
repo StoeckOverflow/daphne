@@ -21,8 +21,7 @@ MODES = ["numpy_normal", "numpy_optimized", "pandas_normal", "pandas_optimized",
          "daphne_normal", "daphne_adaptive",
          "numpy_no_sort", "pandas_no_sort", "daphne_no_sort",
          "polars_no_sort", "polars_normal", "polars_optimized",
-         "duckdb_no_sort", "duckdb_normal",
-         "numpy_threaded_no_sort", "numpy_threaded_normal", "numpy_threaded_optimized"]
+         "duckdb_no_sort", "duckdb_normal"]
 STAGES = {"read_seconds": "read", "acquisition_seconds": "analyzeData",
           "order_seconds": "order", "predicate_seconds": "ewLt", "filter_seconds": "filterRow"}
 
@@ -70,12 +69,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path)
     parser.add_argument("--output", type=Path, default=ROOT / "benchmark-results/sorted-filter/st-mt")
-    parser.add_argument("--repeats", type=int, default=3)
+    parser.add_argument("--repeats", type=int, default=15)
+    parser.add_argument("--warmups", type=int, default=5, help="Unmeasured rounds before recording results")
     parser.add_argument("--threads", type=int, default=4, help="CPUs/workers allowed in MT mode")
     parser.add_argument("--check-only", action="store_true", help="one correctness run per script, no timing CSV")
     args = parser.parse_args()
     if args.repeats < 1:
         parser.error("--repeats must be positive")
+    if args.warmups < 0:
+        parser.error("--warmups must be nonnegative")
     cpus = sorted(os.sched_getaffinity(0))
     if not 2 <= args.threads <= len(cpus):
         parser.error(f"--threads must be between 2 and {len(cpus)} available CPUs")
@@ -94,11 +96,11 @@ def main():
     (output_dir / "environment.json").write_text(json.dumps(dict(
         python=sys.version, platform=platform.platform(), versions=versions,
         input=str(input_path), num_rows=len(values), threads=args.threads,
-        cpus=cpus[:args.threads], repeats=args.repeats), indent=2) + "\n")
+        cpus=cpus[:args.threads], repeats=args.repeats, warmups=args.warmups), indent=2) + "\n")
     rows = []
     rng = random.Random(42)
     configurations = [(thread_mode, mode) for thread_mode in ["ST", "MT"] for mode in MODES]
-    repeats = [0] if args.check_only else range(-1, args.repeats)
+    repeats = [0] if args.check_only else range(-args.warmups, args.repeats)
     for repeat in repeats:
         if not args.check_only:
             rng.shuffle(configurations)
@@ -126,7 +128,7 @@ def main():
             process = subprocess.run(command, cwd=ROOT, env=env, text=True, capture_output=True, timeout=120)
             log = process.stdout + "\n" + process.stderr
             (output_dir / f"{thread_mode}-{mode}-{repeat}.log").write_text(log)
-            metadata = dict(system="numpy_threaded" if mode.startswith("numpy_threaded_") else mode.split("_")[0],
+            metadata = dict(system=mode.split("_")[0],
                             approach="no_sort" if no_sort else "normal" if mode.endswith("normal") else "fast",
                             mode=mode, thread_configuration=thread_mode, threads=threads,
                             cpus=",".join(map(str, selected_cpus)))
@@ -145,8 +147,6 @@ def main():
                     timing = daphne_times(log, mode == "daphne_adaptive", thread_mode == "MT", no_sort)
             else:
                 timing = json.loads(process.stdout)
-                if mode.startswith("numpy_threaded_"):
-                    assert timing["configured_workers"] == (min(threads, len(values)) if threads > 1 and len(values) > 1 else 0), mode
                 if mode.startswith(("polars", "duckdb")):
                     assert timing["effective_threads"] == threads, mode
             if args.check_only:
@@ -154,6 +154,12 @@ def main():
             elif repeat >= 0:
                 timing["processing_seconds"] = sum(timing.get(field) or 0.0 for field in [*STAGES, "predicate_filter_seconds"] if field != "read_seconds")
                 rows.append(dict(**metadata, status="ok", repeat=repeat, **timing))
+        if not args.check_only:
+            if repeat < 0:
+                print(f"Warm-up round {repeat + args.warmups + 1}/{args.warmups} completed", flush=True)
+            else:
+                pd.DataFrame(rows).to_csv(output_dir / "timings.csv", index=False)
+                print(f"Measured round {repeat + 1}/{args.repeats} completed", flush=True)
     if not args.check_only:
         for thread_mode in ["ST", "MT"]:
             rows.append(dict(system="duckdb", approach="fast", mode="duckdb_adaptive",

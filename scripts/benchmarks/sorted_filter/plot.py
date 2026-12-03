@@ -7,10 +7,11 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.patches import Patch
+from matplotlib.lines import Line2D
 import numpy as np
 import pandas as pd
 
-SYSTEMS = {"numpy": ("NumPy", "#56B4E9"), "numpy_threaded": ("NumPy threaded", "#0072B2"), "pandas": ("pandas", "#009E73"),
+SYSTEMS = {"numpy": ("NumPy", "#56B4E9"), "pandas": ("pandas", "#009E73"),
            "daphne": ("DAPHNE", "#E69F00"), "polars": ("Polars", "#CC79A7"),
            "duckdb": ("DuckDB", "#D55E00")}
 EXECUTION = ["read_seconds", "order_seconds", "predicate_seconds", "filter_seconds"]
@@ -31,6 +32,7 @@ def main():
                 "acquisition_seconds", *EXECUTION}
     if not required.issubset(data.columns):
         parser.error("Run the ST/MT benchmark first. Old known-sorted results are not compatible.")
+    data = data[data.system != "numpy_threaded"].copy()
     systems = {name: style for name, style in SYSTEMS.items() if name in data.system.values}
     valid = data[data.status == "ok"].copy()
     combined = valid.system == "duckdb"
@@ -49,6 +51,7 @@ def main():
         parser.error("Timings must be finite, nonnegative seconds")
     valid["acquisition"] = valid.acquisition_seconds * 1000
     valid["execution"] = valid[execution_fields].sum(axis=1) * 1000
+    valid["processing"] = valid.acquisition + valid.execution
     valid["reading"] = 0.0 if args.exclude_read else valid.read_seconds * 1000
     valid["total"] = valid.reading + valid.acquisition + valid.execution
     if args.operations:
@@ -74,7 +77,7 @@ def main():
     groups = [("normal", "With sort"), ("fast", "Adaptive")]
     if "no_sort" in data.approach.values:
         groups.insert(0, ("no_sort", "No sort"))
-    fig, axes = plt.subplots(2, 1, figsize=(max(10, len(systems) * len(groups) * 1.4), 9), sharey=True)
+    fig, axes = plt.subplots(2, 1, figsize=(max(10, len(systems) * len(groups) * 1.8), 9), sharey=True)
     for ax, thread_mode in zip(axes, ["ST", "MT"]):
         configuration = data[data.thread_configuration == thread_mode]
         counts = configuration.threads.unique()
@@ -105,29 +108,40 @@ def main():
                 ax.errorbar(x, height, yerr=[[max(0, height - rows.total.min())],
                                            [max(0, rows.total.max() - height)]],
                             fmt="none", ecolor="#333333", capsize=4, zorder=4)
-                ax.annotate(f"{height:.1f} ms", xy=(x, rows.total.max()),
-                            xytext=(0, 5), textcoords="offset points",
-                            ha="center", va="bottom", fontsize=9)
+                labels = []
+                if not args.exclude_read:
+                    labels.append((f"Total {height:.1f} ms", "black"))
+                labels.append((f"Processing {rows.processing.mean():.1f} ms", "#0072B2"))
+                if rows.acquisition.mean() > 0:
+                    labels.append((f"Acquisition {rows.acquisition.mean():.2f} ms", "#7B3294"))
+                for index, (text, color) in enumerate(reversed(labels)):
+                    ax.annotate(text, xy=(x, rows.total.max()),
+                                xytext=(0, 5 + 14 * index), textcoords="offset points",
+                                ha="center", va="bottom", fontsize=9, color=color)
         ax.set_xticks([group * (len(systems) + 1) + index for group in range(len(groups)) for index in range(len(systems))],
                       [label for label, _ in systems.values()] * len(groups))
         for group, (_, label) in enumerate(groups):
             ax.text(group * (len(systems) + 1) + (len(systems) - 1) / 2, -0.16, label, ha="center", transform=ax.get_xaxis_transform(), fontweight="bold")
         ax.set(title=f"{thread_mode} — {int(counts[0])} logical CPU(s) allowed",
                ylabel="Time (ms)", xlim=(-0.7, (len(systems) + 1) * len(groups) - 1.3))
-        ax.set_ylim(0, max(valid.total.max() * 1.15, 1.0))
+        ax.set_ylim(0, max(valid.total.max() * 1.35, 1.0))
         ax.grid(axis="y", alpha=0.25)
+    label_legend = [Line2D([], [], color="#0072B2", label="Processing label: execution + acquisition, excludes CSV loading"),
+                    Line2D([], [], color="#7B3294", label="Acquisition label: property analysis (included in processing)")]
+    if not args.exclude_read:
+        label_legend.insert(0, Line2D([], [], color="black", label="Total label: CSV loading + processing"))
     fig.legend(handles=[Patch(facecolor=color, label=label) for label, color in systems.values()] +
                [Patch(facecolor="white", edgecolor="black", hatch=hatch, label=label)
-                for _, label, hatch in segments], loc="upper center", ncol=4)
+                for _, label, hatch in segments] + label_legend, loc="upper center", ncol=4)
     fig.text(0.09, 0.02,
              "Means with min–max whiskers. " +
              ("Excludes CSV loading and writing; DAPHNE compilation excluded.\n" if args.exclude_read
-              else "Includes CSV loading; excludes writing and DAPHNE compilation.\n") +
+              else "Includes CSV loading; excludes writing and DAPHNE compilation. Blue labels exclude loading but include acquisition.\n") +
              "Adaptive: explicit adaptation in Python, compiler-inserted analysis in DAPHNE.\n"
              "MT DAPHNE uses --vec. Thread limits do not parallelize every operation.\n" +
              ("DuckDB includes query planning and materialization; Adaptive is unavailable." if "duckdb" in systems
               else "DAPHNE adaptation is restricted to this single-column integer workload."), fontsize=9)
-    fig.subplots_adjust(top=0.85, bottom=0.20, hspace=0.48, left=0.09, right=0.98)
+    fig.subplots_adjust(top=0.81, bottom=0.20, hspace=0.48, left=0.09, right=0.98)
     filename = ("sorted_filter_processing_operations.png" if args.operations and args.exclude_read else
                 "sorted_filter_operations.png" if args.operations else
                 "sorted_filter_unmarked_read.png" if args.unmarked_read else
