@@ -237,6 +237,11 @@ The data properties of an SSA value are displayed as a part of its type, whereby
 
 ## Automatic Runtime Property Acquisition
 
+`--transfer-data-properties` enables transfer of compile-time data properties to
+runtime objects without inserting runtime acquisition. This allows evaluating
+kernels that consume statically inferred properties independently of runtime
+analysis. `--adaptiveAnalyze` also enables this transfer automatically.
+
 `--adaptiveAnalyze` enables automatic acquisition of operand properties declared by the
 `PropertyUsage` operation interface. It is disabled by default.
 

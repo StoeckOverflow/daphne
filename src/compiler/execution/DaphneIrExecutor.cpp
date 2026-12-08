@@ -191,7 +191,7 @@ bool DaphneIrExecutor::runPasses(mlir::ModuleOp module) {
     }
 
     // Transfer inferred properties before kernel type adaptation removes them.
-    if (userConfig_.adaptiveAnalyze)
+    if (userConfig_.adaptiveAnalyze || userConfig_.transferDataProperties)
         pm.addNestedPass<mlir::func::FuncOp>(mlir::daphne::createTransferDataPropertiesPass());
     if (userConfig_.explain_transfer_data_props)
         pm.addPass(mlir::daphne::createPrintIRPass("IR after transferring data properties:"));

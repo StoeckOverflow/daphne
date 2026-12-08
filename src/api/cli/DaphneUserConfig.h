@@ -72,6 +72,7 @@ struct DaphneUserConfig {
     bool enable_profiling = false;
 
     bool adaptiveAnalyze = false;
+    bool transferDataProperties = false;
     AcquisitionMode acquisitionMode = AcquisitionMode::Exact;
 
     bool debug_llvm = false;

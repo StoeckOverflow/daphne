@@ -238,6 +238,9 @@ int startDAPHNE(int argc, const char **argv, DaphneLibResult *daphneLibRes, int 
                                            "all operations"));
     static opt<bool> adaptiveAnalyze("adaptiveAnalyze", cat(daphneOptions),
                                      desc("Acquire operand properties declared by operation interfaces"), init(false));
+    static opt<bool> transferDataProperties("transfer-data-properties", cat(daphneOptions),
+                                           desc("Transfer compile-time data properties to runtime without acquisition"),
+                                           init(false));
     static opt<string> acquisitionMode("acquisition-mode", cat(daphneOptions),
                                        desc("Default acquisition strategy: exact, approx"), init("exact"));
     static opt<bool> selectMatrixRepr("select-matrix-repr", cat(daphneOptions),
@@ -626,6 +629,7 @@ int startDAPHNE(int argc, const char **argv, DaphneLibResult *daphneLibRes, int 
     // ************************************************************************
 
     user_config.adaptiveAnalyze = adaptiveAnalyze;
+    user_config.transferDataProperties = transferDataProperties;
     auto mode = mlir::daphne::parseAcquisitionMode(acquisitionMode.getValue());
     if (!mode) {
         logErrorDaphneLibAware(daphneLibRes, "acquisition-mode expects exact or approx");

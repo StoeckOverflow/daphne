@@ -1,0 +1,20 @@
+// Shared inputs and fractional assignment for exact distance ties.
+start = now();
+X = readMatrix($input);
+C = readMatrix($centroids);
+readSeconds = as.f64(now() - start) / 1000000000.0;
+start = now();
+for(i in 1:$iterations) {
+    D = (X @ t(C)) * -2.0 + t(sum(C ^ 2.0, 0));
+    minD = aggMin(D, 0);
+    P = as.f64(D <= minD);
+    P = P / sum(P, 0);
+    P_denom = sum(P, 1);
+    // Keep the previous centroid when a cluster receives no points.
+    P_empty = as.f64(P_denom == 0.0);
+    C = (t(P) @ X) / t(P_denom + P_empty) + C * t(P_empty);
+}
+processingSeconds = as.f64(now() - start) / 1000000000.0;
+print("[KMEANS_READ] " + readSeconds);
+print("[KMEANS_PROCESSING] " + processingSeconds);
+write(C, $output);
