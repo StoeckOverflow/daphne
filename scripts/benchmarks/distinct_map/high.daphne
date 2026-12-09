@@ -1,0 +1,18 @@
+def mapped(a) {
+    x1 = 0.0; x2 = 0.0;
+    b1 = sin(a); b2 = cos(a);
+    for(k in 1:32) {
+        x1 = (b1 - x2) / 4.0;
+        x2 = (b2 - x1) / 3.0;
+    }
+    return x1 + x2;
+}
+start = now();
+X = as.matrix<f64>(readMatrix($input));
+readSeconds = as.f64(now() - start) / 1000000000.0;
+start = now();
+Y = map(X, mapped);
+processingSeconds = as.f64(now() - start) / 1000000000.0;
+print("[READ] " + readSeconds);
+print("[PROCESSING] " + processingSeconds);
+write(Y, $output);

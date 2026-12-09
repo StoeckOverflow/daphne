@@ -1,0 +1,12 @@
+def mapped(a) {
+    return sqrt(a);
+}
+start = now();
+X = as.matrix<f64>(readMatrix($input));
+readSeconds = as.f64(now() - start) / 1000000000.0;
+start = now();
+Y = map(X, mapped);
+processingSeconds = as.f64(now() - start) / 1000000000.0;
+print("[READ] " + readSeconds);
+print("[PROCESSING] " + processingSeconds);
+write(Y, $output);

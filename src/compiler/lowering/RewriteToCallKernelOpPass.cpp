@@ -612,7 +612,19 @@ void RewriteToCallKernelOpPass::runOnOperation() {
     // this pass, the CreateDaphneContextOps will have been lowered and so an extraction of the DaphneContext from the
     // IR will not be possible/convenient anymore.
     func->walk([&](daphne::VectorizedPipelineOp vpo) { vpo.getCtxMutable().assign(dctx); });
-    func->walk([&](daphne::MapOp mo) { mo.getCtxMutable().assign(dctx); });
+    func->walk([&](daphne::MapOp mo) {
+        mo.getCtxMutable().assign(dctx);
+        // Map needs the UDF pointer during LLVM lowering, but selects its library here.
+        std::vector<Type> argTypes{KernelCatalog::normalizeTypeForKernelLookup(mo.getArg().getType(), false)};
+        std::vector<Type> resTypes{KernelCatalog::normalizeTypeForKernelLookup(mo.getType(), false)};
+        auto kernel = userConfig.kernelCatalog.findKernel("map", argTypes, resTypes, "CPP");
+        if (!kernel)
+            throw ErrorHandler::compilerError(
+                mo.getLoc(), "RewriteToCallKernelOpPass",
+                userConfig.kernelCatalog.formatNoKernelError("map", argTypes, resTypes, "CPP"));
+        mo->setAttr("kernel_hint", StringAttr::get(&getContext(), kernel->kernelFuncName));
+        usedLibPaths[kernel->libPath] = true;
+    });
 
     // Apply conversion to CallKernelOps.
     patterns.insert<KernelReplacement, DistributedPipelineKernelReplacement>(&getContext(), dctx, userConfig,

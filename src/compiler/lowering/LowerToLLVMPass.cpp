@@ -531,6 +531,10 @@ class MapOpLowering : public OpConversionPattern<daphne::MapOp> {
         // Pointer to UDF
         callee << "__void";
 
+        if (auto kernel = op->getAttrOfType<StringAttr>("kernel_hint")) {
+            callee.str(kernel.getValue().str());
+        }
+
         // get pointer to UDF
         LLVM::LLVMFuncOp udfFuncOp = module.lookupSymbol<LLVM::LLVMFuncOp>(op.getFunc());
         auto udfFnPtr = rewriter.create<LLVM::AddressOfOp>(loc, udfFuncOp);

@@ -1,0 +1,19 @@
+def mapped(a) {
+    x = a / 100.0;
+    result = 1.0;
+    term = 1.0;
+    for(i in 1:15) {
+        term = term * x / as.f64(i);
+        result = result + term;
+    }
+    return result;
+}
+start = now();
+X = as.matrix<f64>(readMatrix($input));
+readSeconds = as.f64(now() - start) / 1000000000.0;
+start = now();
+Y = map(X, mapped);
+processingSeconds = as.f64(now() - start) / 1000000000.0;
+print("[READ] " + readSeconds);
+print("[PROCESSING] " + processingSeconds);
+write(Y, $output);
