@@ -10,6 +10,8 @@
   "input": "/home/dominic/dev/daphne/benchmark-results/sorted-filter/10m-16threads-20reps/input.csv",
   "num_rows": 10000000,
   "threads": 16,
+  "adaptive_strategy": "sort_then_search",
+  "input_sorted": false,
   "cpus": [
     0,
     1,

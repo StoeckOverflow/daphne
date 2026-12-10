@@ -1,5 +1,8 @@
 {
   "branch": "bench/adaptive-sorted-filter",
-  "commit": "6868c2ff93ee59555bee46eaa520bc15062898c8",
-  "build": "Rebuilt current branch after regenerating stale kernel source files."
+  "commit": "a1a21bcbfaa408c023e3ea795819fbfcfd1a2c52",
+  "build": "Rebuilt current branch with cmake --build build --target daphne AllKernels -j 4. All 28 smoke configurations passed.",
+  "daphne_sha256": "414f111c8eede7af18ecd4e5ba6bcf7d1bb0f79e19884e37fd6bcfd587f6b59b",
+  "kernels_sha256": "f969efad333604eec33c545494472d11f96b567c2ef6757f3451029e7e25fce3",
+  "input_sha256": "4d72f3d1570abb90d160e79684f442ce3178d7bba0eed590328b38255c00e273"
 }
