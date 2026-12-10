@@ -1,0 +1,35 @@
+{
+  "python": "3.12.3 (main, Nov 25 2026, 18:13:16) [GCC 13.3.0]",
+  "platform": "Linux-6.8.0-64-generic-x86_64-with-glibc2.39",
+  "versions": {
+    "numpy": "1.26.4",
+    "pandas": "2.1.4",
+    "polars": "2.2.0",
+    "duckdb": "2.0.1"
+  },
+  "input": "/home/dstoecker/daphne/benchmark-results/sorted-filter/100m-16threads-20reps/input.csv",
+  "num_rows": 100000000,
+  "threads": 16,
+  "adaptive_strategy": "sort_then_search",
+  "input_sorted": false,
+  "cpus": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15
+  ],
+  "repeats": 20,
+  "warmups": 10
+}
